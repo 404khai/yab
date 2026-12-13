@@ -1065,6 +1065,7 @@ final class Capture {
         hush?.cancel()
         let hoard = browser.hoard
         let loot = browser.loot
+        let profile = browser.space.profileID
         hoard.lifting()
         stage = .idle
         unwatchKeys()
@@ -1088,7 +1089,7 @@ final class Capture {
                 }
                 guard !unkept else { return }
                 loot.add(Keep(name: file.lastPathComponent, from: page?.host() ?? "", path: file.path, date: Date(),
-                              page: page, pageTitle: shot.title.isEmpty ? nil : shot.title))
+                              page: page, pageTitle: shot.title.isEmpty ? nil : shot.title, profile: profile))
             }
         }
     }

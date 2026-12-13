@@ -499,6 +499,7 @@ extension Browser {
     private func keepVideo(_ file: URL, from tab: Tab, source: URL?, destination: URL) {
         let page = tab.address
         let title = tab.title
+        let profile = downloadProfile(for: tab)
         let name = VideoSave.name(title: title, host: page?.host() ?? "", ext: file.pathExtension)
         DownloadFolder.check(destination) { [self] open in
             if !open { downloadFolderClosed(destination) }
@@ -528,7 +529,7 @@ extension Browser {
                 Browser.writeWhereFrom(target, [source, page].compactMap { $0 })
                 SiteDownloads.quarantine(target, from: source, page: page)
                 loot.add(Keep(name: target.lastPathComponent, from: (source ?? page)?.host() ?? "", path: target.path, date: Date(),
-                              page: page, pageTitle: title.isEmpty ? nil : title, source: source))
+                              page: page, pageTitle: title.isEmpty ? nil : title, source: source, profile: profile))
                 hoard.lifting()
                 hoard.touched(target.lastPathComponent)
                 // Said in words only where no downloads button stands to take it.

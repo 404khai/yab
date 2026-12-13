@@ -2930,6 +2930,9 @@ final class Browser: NSObject, ObservableObject, Relaying {
     /// The page each download started from, noted as it starts: where its
     /// file came from, said in Downloads and written on the file.
     @ObservationIgnored var downloadPages: [ObjectIdentifier: (url: URL, title: String)] = [:]
+    /// The sign-in profile each download started in, noted as it starts so a
+    /// Space switch while the file is in flight keeps it in its own profile.
+    @ObservationIgnored var downloadProfiles: [ObjectIdentifier: UUID] = [:]
     /// Where each download is being written, as it was given WebKit: a
     /// resumed one is never asked again and its progress has no file URL.
     @ObservationIgnored var downloadFiles: [ObjectIdentifier: URL] = [:]
@@ -9488,6 +9491,17 @@ extension Browser: PageDownloadEvents {
         DownloadFolder.destination(for: downloadSpace(for: tab), fallback: prefs.downloads)
     }
 
+    func downloadProfile(for tab: Tab?) -> UUID {
+        if let spaceID = downloadSpace(for: tab),
+           let owner = spaces.first(where: { $0.id == spaceID }) {
+            return owner.profileID
+        }
+        if let tab, let own = Spaces.ownSpace(of: tab.pageStore) {
+            return own
+        }
+        return space.profileID
+    }
+
     /// The folder command is about the current Space; an unknown download
     /// source, unlike this explicit UI action, still follows General.
     var currentDownloadFolder: URL {
@@ -9497,8 +9511,11 @@ extension Browser: PageDownloadEvents {
 
     private func captureDownloadFolder(_ download: any PageDownload, page: (any PageHandle)? = nil) {
         let id = ObjectIdentifier(download)
-        guard downloadFolders[id] == nil else { return }
         let tab = (page ?? download.page).flatMap { self.tab(owning: $0) }
+        if downloadProfiles[id] == nil {
+            downloadProfiles[id] = downloadProfile(for: tab)
+        }
+        guard downloadFolders[id] == nil else { return }
         downloadFolders[id] = downloadFolder(for: tab)
     }
 
@@ -9580,6 +9597,7 @@ extension Browser: PageDownloadEvents {
         let refuse = { [weak self] in
             guard let self else { return completionHandler(nil) }
             self.downloadPages.removeValue(forKey: ObjectIdentifier(download))
+            self.downloadProfiles.removeValue(forKey: ObjectIdentifier(download))
             self.downloadFolders.removeValue(forKey: ObjectIdentifier(download))
             self.hoard.drop(download)
             download.webKitFailed(resumable: false, canceled: true)
@@ -9851,6 +9869,7 @@ extension Browser: PageDownloadEvents {
         downloadFolders.removeValue(forKey: ObjectIdentifier(download))
         let mayTidy = tidyDownloadFiles.remove(ObjectIdentifier(download)) != nil
         let page = downloadPages.removeValue(forKey: ObjectIdentifier(download))
+        let profile = downloadProfiles.removeValue(forKey: ObjectIdentifier(download)) ?? space.profileID
         let written = downloadFiles.removeValue(forKey: ObjectIdentifier(download))
         let file = written ?? download.progress.fileURL
         download.webKitFinished(file: file)
@@ -9865,7 +9884,8 @@ extension Browser: PageDownloadEvents {
             date: Date(),
             page: page?.url,
             pageTitle: page.flatMap { $0.title.isEmpty ? nil : $0.title },
-            source: source
+            source: source,
+            profile: profile
         )
         loot.add(keep)
         // Named by what it is, if it came in under a name nobody would give
@@ -9912,6 +9932,7 @@ extension Browser: PageDownloadEvents {
         retryingDownloadIDs.insert(download.downloadID)
         download.webKitCarried(from: old)
         if let page = downloadPages.removeValue(forKey: old) { downloadPages[id] = page }
+        if let profile = downloadProfiles.removeValue(forKey: old) { downloadProfiles[id] = profile }
         if let file = downloadFiles.removeValue(forKey: old) { downloadFiles[id] = file }
         if let part = downloadParts.removeValue(forKey: old) {
             downloadParts[id] = part
@@ -9928,7 +9949,10 @@ extension Browser: PageDownloadEvents {
         downloadReplies.removeValue(forKey: id)?.answer(nil)
         if !keepingDestination { downloadFolders.removeValue(forKey: id) }
         tidyDownloadFiles.remove(id)
-        if !keepingDestination { downloadPages[id] = nil }
+        if !keepingDestination {
+            downloadPages[id] = nil
+            downloadProfiles[id] = nil
+        }
         guard let file = downloadFiles.removeValue(forKey: id) else { return }
         if let part = downloadParts.removeValue(forKey: id) { part.discard() }
         else { try? FileManager.default.removeItem(at: file) }

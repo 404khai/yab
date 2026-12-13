@@ -23,12 +23,16 @@ struct Keep: Codable, Identifiable, Equatable {
     var renamed: Date?
     /// Transient: a visual reveal only when an old-name snapshot was made.
     var revealing: Date? = nil
+    /// The sign-in profile that downloaded the file. Nil for entries saved
+    /// before per-profile scoping, which belong to `Space.firstID`.
+    var profile: UUID? = nil
 
     private enum CodingKeys: String, CodingKey {
-        case name, from, path, date, page, pageTitle, source, was, renamed
+        case name, from, path, date, page, pageTitle, source, was, renamed, profile
     }
 
     var id: String { path }
+    var profileID: UUID { profile ?? Space.firstID }
 
     var url: URL { URL(fileURLWithPath: path) }
     var stillThere: Bool { FileManager.default.fileExists(atPath: path) }
@@ -58,9 +62,19 @@ final class Loot: ObservableObject {
         HoardPictures.shared.load(keep.url) { _ in }
         kept.removeAll { $0.path == keep.path }
         kept.insert(keep, at: 0)
-        // Fifty is more than anybody scrolls back through.
-        if kept.count > 50 { kept.removeLast(kept.count - 50) }
+        // Fifty per profile is more than anybody scrolls back through.
+        let target = keep.profileID
+        var seen = 0
+        kept.removeAll { entry in
+            guard entry.profileID == target else { return false }
+            seen += 1
+            return seen > 50
+        }
         save()
+    }
+
+    func kept(for profile: UUID) -> [Keep] {
+        kept.filter { $0.profileID == profile }
     }
 
     /// The file renamed on disk to `name` (a free one, beside it), its
@@ -133,6 +147,34 @@ final class Loot: ObservableObject {
     func forgetAll() {
         kept = []
         save()
+    }
+
+    /// Empties only `profile`'s entries from the list.
+    func forgetAll(for profile: UUID) {
+        let before = kept.count
+        kept.removeAll { $0.profileID == profile }
+        guard kept.count != before else { return }
+        save()
+    }
+
+    /// Removes a deleted profile's entries from open windows and disk.
+    static func erase(profile: UUID, file: URL = Loot.file) {
+        guard profile != Space.firstID else { return }
+        var touched = false
+        for browser in BrowserWindows.shared.browsers {
+            if browser.loot.kept.contains(where: { $0.profile == profile }) {
+                browser.loot.forgetAll(for: profile)
+                touched = true
+            }
+        }
+        guard !touched,
+              let data = try? Data(contentsOf: file),
+              var list = try? JSONDecoder().decode([Keep].self, from: data)
+        else { return }
+        let before = list.count
+        list.removeAll { $0.profile == profile }
+        guard list.count != before, let encoded = try? JSONEncoder().encode(list) else { return }
+        try? encoded.write(to: file, options: .atomic)
     }
 
     func reveal(_ keep: Keep) {

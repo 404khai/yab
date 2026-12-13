@@ -699,7 +699,7 @@ final class Hoard: ObservableObject {
     }
 
     /// Something going, or kept, for the column's stack to show.
-    var anything: Bool { !fetches.isEmpty || !(browser?.loot.kept.isEmpty ?? true) }
+    var anything: Bool { !fetches.isEmpty || !(browser.map { $0.loot.kept(for: $0.space.profileID).isEmpty } ?? true) }
 
     /// The column's cards risen, for the bench: up, not only on screen.
     var stackOut: Bool { stack?.phase.out ?? false }
@@ -2364,7 +2364,7 @@ struct HoardList: View {
     let browser: Browser
 
     private var kept: [Keep] {
-        Array(loot.kept.prefix(max(0, 4 - hoard.fetches.count)))
+        Array(loot.kept(for: browser.space.profileID).prefix(max(0, 4 - hoard.fetches.count)))
     }
 
     var body: some View {

@@ -965,7 +965,7 @@ final class PDFPaper: ObservableObject {
         }
         if let source = desk.source, !source.isFileURL { Browser.writeWhereFrom(target, [source]) }
         browser.loot.add(Keep(name: target.lastPathComponent, from: desk.source?.host() ?? "", path: target.path, date: Date(),
-                              page: desk.source, pageTitle: tab.title))
+                              page: desk.source, pageTitle: tab.title, profile: browser.downloadProfile(for: tab)))
         browser.hoard.lifting()
         browser.hoard.touched(target.lastPathComponent)
         desk.flushWorking(active: false)

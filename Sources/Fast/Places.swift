@@ -337,10 +337,11 @@ extension Browser {
             }
         case .downloads:
             // Mail's files and the words inside all of them, read again.
+            let profileKept = loot.kept(for: space.profileID)
             FileShelf.shared.refresh()
-            FileShelf.shared.learn(loot.kept.filter(\.stillThere).map(\.path))
+            FileShelf.shared.learn(profileKept.filter(\.stillThere).map(\.path))
             var counts: [String: Int] = [:]
-            for keep in loot.kept { counts[keep.page?.host() ?? keep.from, default: 0] += 1 }
+            for keep in profileKept { counts[keep.page?.host() ?? keep.from, default: 0] += 1 }
             // Ties by name, so the list stays put from one opening to the next.
             query.stock.sites = counts.filter { !$0.key.isEmpty }.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
                 .prefix(6).map { ($0.key, $0.value) }
@@ -411,7 +412,7 @@ extension Browser {
                    place == .routines ? Routines.shared.all.map { "\($0.id)\($0.name)\($0.when)\($0.off ?? false)\($0.ended?.timeIntervalSince1970 ?? 0)\($0.session ?? "")" }.joined()
                        + Chats.shared.all.filter { $0.unread == true }.map(\.id).joined() : "",
                    "\(stock.files.count).\(fileVersion)",
-                   place == .downloads ? "\(FileShelf.shared.version)" : "",
+                   place == .downloads ? "\(FileShelf.shared.version).\(space.profileID.uuidString)" : "",
                    place == .purchases ? "\(Purchases.shared.version)" : "",
                    snippetsKey,
                    place == .store ? "\(StoreCatalog.shared.version).\(Boosts.shared.records.count).\(Boosts.shared.records.filter(\.enabled).count)" : "",
@@ -570,7 +571,7 @@ extension Browser {
         }
         var dated: [(date: Date, item: PlaceItem)] = []
         if filter == 0 || filter == 1 || kinds[filter] != nil {
-            for keep in loot.kept where kept(keep.name) && from(keep.page?.host() ?? keep.from) {
+            for keep in loot.kept(for: space.profileID) where kept(keep.name) && from(keep.page?.host() ?? keep.from) {
                 let there = keep.stillThere
                 var source = "From " + (keep.pageTitle.map { "\(Browser.siteName(keep.page?.host() ?? keep.from)) · \($0)" } ?? keep.from)
                 let (hit, line) = found(keep.name + " " + (keep.was.map { $0 + " " } ?? "") + source, path: there ? keep.path : nil)
@@ -1035,7 +1036,7 @@ extension Browser {
             title = pick(["Nothing here", "Nothing used in the last 30 days", "No accounts with one-time codes",
                           "No leaked passwords", "No reused passwords", "No weak passwords"])
         case .downloads:
-            guard !loot.kept.isEmpty || !hoard.fetches.isEmpty else { return nil }
+            guard !loot.kept(for: space.profileID).isEmpty || !hoard.fetches.isEmpty else { return nil }
             title = pick(["No files", "Nothing downloaded", "No files from mail", "Nothing sent", "No images", "No documents"]) + (site.map { " from " + $0 } ?? "")
         case .purchases:
             let book = Purchases.shared
@@ -1492,13 +1493,14 @@ extension Browser {
             NSWorkspace.shared.open(self.currentDownloadFolder)
         },
          FieldAction(id: "clear", title: "Clear List…", keys: Keymap.shared.text(.fieldClear), symbol: "trash", group: 4) {
+            let profile = self.space.profileID
             self.close()
             Task { @MainActor in
                 let yes = await Questions.shared.ask(Question(
                     title: "Clear the list of downloads?", detail: "The files stay where they are, in the Finder.",
                     glyph: "arrow.down.circle", yes: "Clear List"
                 ))
-                if yes { self.loot.forgetAll() }
+                if yes { self.loot.forgetAll(for: profile) }
             }
         }]
     }

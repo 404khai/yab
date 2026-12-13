@@ -427,18 +427,19 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
         if (mimeType ?? "application/pdf") == "application/pdf", (name as NSString).pathExtension.isEmpty { name += ".pdf" }
         let owner = (webView as? any PageHandle).flatMap { tab(owning: $0) }
         let folder = downloadFolder(for: owner)
+        let profile = downloadProfile(for: owner)
         let title = webView.title.flatMap { $0.isEmpty ? nil : $0 }
         guard prefs.asksWhereToSave else {
-            return saveData(data, to: Browser.free(name, in: folder), source: source, page: page, title: title)
+            return saveData(data, to: Browser.free(name, in: folder), source: source, page: page, title: title, profile: profile)
         }
         chooseDownloadLocation(name, folder) { [weak self] url in
             guard let self, let url else { return }
-            self.saveData(data, to: url, source: source, page: page, title: title)
+            self.saveData(data, to: url, source: source, page: page, title: title, profile: profile)
         }
     }
 
     /// A page's own data written where it goes, kept as a download is.
-    private func saveData(_ data: Data, to file: URL, source: URL?, page: URL?, title: String?) {
+    private func saveData(_ data: Data, to file: URL, source: URL?, page: URL?, title: String?, profile: UUID) {
         guard (try? data.write(to: file, options: .atomic)) != nil else {
             toaster.pop("Couldn’t save the file", mark: "exclamationmark.triangle")
             return
@@ -453,7 +454,8 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
             date: Date(),
             page: page,
             pageTitle: title,
-            source: source
+            source: source,
+            profile: profile
         ))
         hoard.touched(file.lastPathComponent)
     }

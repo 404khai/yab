@@ -649,7 +649,7 @@ extension Browser {
                 self.fileRowsLoading = true
                 self.query.stock.fileRecent = []
                 self.query.stock.files = []
-                FileRows.recent(kept: self.loot.kept, host: form.host, accept: file.accept, again: { [weak self] rows in
+                FileRows.recent(kept: self.loot.kept(for: self.space.profileID), host: form.host, accept: file.accept, again: { [weak self] rows in
                     guard let self, self.fileScanID == scanID, parameters.lifetime?.isActive != false else { return }
                     self.takeRecentFiles(rows, host: form.host)
                 }) { [weak self] rows in
@@ -705,7 +705,7 @@ extension Browser {
         fileRowsLoading = true
         query.stock.fileRecent = []
         query.stock.files = []
-        FileRows.recent(kept: loot.kept, host: form.host, accept: [], again: { [weak self] rows in
+        FileRows.recent(kept: loot.kept(for: space.profileID), host: form.host, accept: [], again: { [weak self] rows in
             self?.takeRecentFiles(rows, host: form.host)
         }) { [weak self] rows in
             guard let self, self.fileScanID == scanID, self.fileAnswer != nil else { return }
@@ -736,7 +736,7 @@ extension Browser {
         let host = query.form?.host ?? ""
         FileShelf.shared.refresh()
         let take: ([PlaceItem]) -> Void = { [weak self] rows in self?.takeRecentFiles(rows, host: host) }
-        FileRows.recent(kept: loot.kept, host: host, accept: file.accept, again: take, done: take)
+        FileRows.recent(kept: loot.kept(for: space.profileID), host: host, accept: file.accept, again: take, done: take)
     }
 
     /// Recent's rows read again, kept under what was typed and found.
@@ -970,7 +970,7 @@ extension Browser {
         }
         guard let folder else { askRecentFiles(); return }
         let title = RecentFiles.title(of: folder)
-        let kept = loot.kept
+        let kept = loot.kept(for: space.profileID)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let found = RecentFiles.look(in: [(folder, title)], kept: [])
             let rows = FileRows.folder(found, kept: kept, title: title, accept: file.accept, now: Date())

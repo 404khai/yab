@@ -3530,7 +3530,7 @@ final class MailDesk: ObservableObject {
             // In the list at once, as a capture saved is; the flight is only
             // what says where it went.
             browser.loot.add(Keep(name: target.lastPathComponent, from: message.address.split(separator: "@").last.map(String.init) ?? "",
-                                  path: target.path, date: Date(), page: nil, pageTitle: open?.subject))
+                                  path: target.path, date: Date(), page: nil, pageTitle: open?.subject, profile: browser.space.profileID))
             let hoard = browser.hoard
             hoard.lifting()
             guard !MailDesk.still, let sky = hoard.sky, let from = MailFileHandleView.live[chip]?.view, from.window != nil else {

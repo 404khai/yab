@@ -554,6 +554,7 @@ enum Spaces {
         CertificateExceptions.forget(profile: id)
         Boosts.shared.forget(signIn: id)
         Userscripts.shared.forget(signIn: id)
+        Loot.erase(profile: id)
         // Sign-in routing may already point this space at the shared
         // store (own → shared). Erase only its former dedicated store;
         // using store(for:) here would clear everybody's shared sign-ins.
