@@ -143,7 +143,10 @@ extension ChromiumPage {
             report.sessionState = native.playback
             report.playing = native.playback == "playing"
             report.hideMetadata = native.hideMetadata
-            if let position = native.position, let duration = native.duration {
+            // A site that resets its position state to a zero length (between
+            // tracks, behind an advert) says nothing about where the element
+            // is: the renderer's own clock stands, not a 0:00 laid over it.
+            if let position = native.position, let duration = native.duration, duration > 0 {
                 var current = report.media ?? .init()
                 current.time = position; current.duration = duration
                 current.paused = native.playback != "playing"
