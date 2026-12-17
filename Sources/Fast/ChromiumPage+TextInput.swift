@@ -46,6 +46,7 @@ extension ChromiumPage {
     /// or while the helper holds the keyboard for a window of its own.
     func syncRemoteFocus(resigning: Bool = false) {
         syncNativeInputContext(resigning: resigning)
+        if Store.testing { focusDecisions += 1 }
         let focused = Self.pageHasKeyboard(resigning: resigning, windowIsKey: window?.isKeyWindow == true,
                                           helperHoldsKeyboard: ChromiumProcess.shared.holdsKeyboard,
                                           firstResponder: window?.firstResponder === self,

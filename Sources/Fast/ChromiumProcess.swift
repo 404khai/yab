@@ -25,6 +25,21 @@ final class ChromiumProcess {
         guard let processID, let front = NSWorkspace.shared.frontmostApplication else { return false }
         return front.processIdentifier == processID
     }
+    /// Another app came forward. The helper may have held the keyboard for a
+    /// window of its own and lost it without a window of Yab's hearing about
+    /// it, so a page that kept its focus for such a window has none now and
+    /// says so. Installed with the first page and kept for the app's life.
+    private func watchActivation() {
+        guard activationWatch == nil else { return }
+        activationWatch = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                for page in self.livePages where page.remoteFocused == true { page.syncRemoteFocus() }
+            }
+        }
+    }
     private var directory: URL?
     private var generation = UUID()
     private var pages: [String: WeakPage] = [:]
@@ -32,6 +47,9 @@ final class ChromiumProcess {
     private var adopting: Set<String> = []
     private var downloads: [String: ChromiumDownload] = [:]
     private var endingRenderers: [String: Task<Void, Never>] = [:]
+    /// Another app coming forward, for a page whose focus a window of the
+    /// helper's own kept (watchActivation).
+    private var activationWatch: NSObjectProtocol?
     private var losses: [Date] = []
     private struct WeakPage { weak var value: ChromiumPage? }
 
@@ -295,6 +313,7 @@ final class ChromiumProcess {
 
     func attach(_ page: ChromiumPage, id: String) {
         pages[id] = WeakPage(value: page)
+        watchActivation()
         let buffered = early.filter { $0.tab == id }
         early.removeAll { $0.tab == id }
         if let client {

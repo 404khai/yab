@@ -249,6 +249,9 @@ final class ChromiumPage: YabTextCheckingView, PageHandle, PageAudioControl {
         }
     }
     var remoteFocused: Bool?
+    /// Test worlds count the focus decisions made for this page, so a test can
+    /// tell whether something reconciled it (ChromiumFocusHandoffTests).
+    var focusDecisions = 0
     /// The page holds the pointer (ChromiumPointerLock).
     var pointerLocked = false
     var keyWatch: [NSObjectProtocol] = []
