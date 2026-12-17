@@ -3,6 +3,7 @@ import SwiftUI
 import WebKit
 import Combine
 import CryptoKit
+import os
 
 // Chrome extensions, on WebKit.
 //
@@ -94,6 +95,14 @@ final class Extensions: NSObject, ObservableObject {
     /// first `startingFor` seconds part of the browser starting up.
     private let made = Date()
     static let startingFor: TimeInterval = 5.5
+    /// A catalog Yab refused, with its reason: one of Yab's own, thrown as
+    /// this rather than the boundary's NSError so a caller can read it and
+    /// no catch ever reads an error WebKit made (crashes #154/#172).
+    struct Refused: Error, Equatable { let reason: String }
+    /// Refusals and failures in the unified log, where they can be read:
+    /// NSLog's text shows there as <private>, so a load that failed left
+    /// nothing to go on (issue #192).
+    nonisolated static let log = Logger(subsystem: "dev.serafim.fast", category: "Extensions")
     @Published private(set) var installed: [Installed] = []
     /// Whether installed.json was read: false when it is there and couldn't
     /// be, and the list is empty for that, not for being empty (sync takes
@@ -1341,7 +1350,8 @@ final class Extensions: NSObject, ObservableObject {
         // first launch after an update reads and rewrites every script and
         // page each extension ships, hundreds of milliseconds for a big one.
         try? await Task.detached(priority: .userInitiated) { try ExtensionShims.prepare(folder) }.value
-        try WebKitIPCBoundary.validateExtensions(at: [folder])
+        do { try WebKitIPCBoundary.validateExtensions(at: [folder]) }
+        catch { throw Refused(reason: WebKitIPCBoundary.reason(of: error)) }
         return try await WKWebExtension(resourceBaseURL: folder)
     }
 
@@ -1431,7 +1441,8 @@ final class Extensions: NSObject, ObservableObject {
             applyAccess(context)
             Extensions.allowPrivate(context, Store.settings.bool(forKey: "extensions.private"))
             // After applyAccess: WebKit copies each script once per granted pattern.
-            try checkBudget(item.id, WebKitIPCBoundary.Grants(context))
+            do { try checkBudget(item.id, WebKitIPCBoundary.Grants(context)) }
+            catch { throw Refused(reason: WebKitIPCBoundary.reason(of: error)) }
             if signIn == nil { ExtensionRules.prepare(context, storage: storage(of: item.id), owner: controller) }
             let began = CACurrentMediaTime()
             do {
@@ -1459,9 +1470,18 @@ final class Extensions: NSObject, ObservableObject {
             shelved[item.id] = nil
             actionsChanged += 1
             return true
+        } catch let refused as Refused {
+            // Yab's own refusal, in its own words, never WebKit's: its row
+            // and the log say why, where both said only "It didn't start"
+            // and nothing at all (issue #192).
+            noteError(refused.reason, for: item.id, counted: false)
+            Extensions.log.error("extension \(item.id, privacy: .public) didn't start: \(refused.reason, privacy: .public)")
+            return false
         } catch {
             // WebKit can return a dangling NSError here too (crashes #154/#172).
-            // Do not bridge it, format it or read even its domain/code.
+            // Do not bridge it, format it or read even its domain/code. Which
+            // extension it was still says more than nothing did (#192).
+            Extensions.log.error("couldn't load extension \(item.id, privacy: .public)")
             NSLog("Extensions: couldn't load %@", item.id)
             return false
         }

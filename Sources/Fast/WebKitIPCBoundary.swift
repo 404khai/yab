@@ -14,6 +14,20 @@ enum WebKitIPCBoundary {
     static let error = NSError(domain: "Yab.WebKitIPC", code: 1,
                                userInfo: [NSLocalizedDescriptionKey: "WebKit payload exceeds Yab's IPC safety limit"])
     private static var installed = false
+
+    /// A refused catalog, in words a row can show: the same domain as
+    /// `error`, with its own reason rather than the inline payload's. An
+    /// extension refused here said only "It didn't start" (issue #192).
+    static func refusal(_ reason: String) -> NSError {
+        NSError(domain: "Yab.WebKitIPC", code: 1, userInfo: [NSLocalizedDescriptionKey: reason])
+    }
+
+    /// `error`'s reason for one of these refusals. Never call it on an
+    /// error WebKit made: some come back already freed (crashes #154/#172).
+    static func reason(of error: Error) -> String {
+        (error as NSError).localizedDescription
+    }
+
     typealias Done = @convention(block) (AnyObject?, NSError?) -> Void
 
     /// A JavaScript function making a value plain data where it is one of
@@ -192,16 +206,18 @@ enum WebKitIPCBoundary {
     static func catalogGroups(at folder: URL) throws -> [[String: Any]] {
         let manifestURL = folder.appendingPathComponent("manifest.json")
         let size = try manifestURL.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? byteLimit
-        guard size < byteLimit / 2 else { throw error }
+        guard size < byteLimit / 2 else { throw refusal("Its manifest is too large to load") }
         let manifest = try JSONSerialization.jsonObject(with: Data(contentsOf: manifestURL)) as? [String: Any] ?? [:]
-        guard allow([manifest], "extension manifest") else { throw error }
+        guard allow([manifest], "extension manifest") else { throw refusal("Its manifest is too large to load") }
         var groups = manifest["content_scripts"] as? [[String: Any]] ?? []
         let registered = folder.appendingPathComponent("_yab/registered.json")
         if FileManager.default.fileExists(atPath: registered.path) {
             let size = try registered.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? byteLimit
-            guard size < byteLimit / 2 else { throw error }
+            guard size < byteLimit / 2 else { throw refusal("Its registered content scripts are too large to load") }
             let list = try JSONSerialization.jsonObject(with: Data(contentsOf: registered))
-            guard allow([list], "registered extension catalog") else { throw error }
+            guard allow([list], "registered extension catalog") else {
+                throw refusal("Its registered content scripts are too large to load")
+            }
             groups += list as? [[String: Any]] ?? []
         }
         return groups
@@ -213,8 +229,7 @@ enum WebKitIPCBoundary {
             let groups = try catalogGroups(at: folder)
             let injected = injectedScripts(groups, grants: grants)
             guard injected <= scriptLimit - count else {
-                NSLog("WebKit IPC refused extension catalog: pattern expansion exceeds script budget")
-                throw error
+                throw refusal("Its content scripts pass WebKit's limit for all extensions")
             }
             count += injected
             for group in groups {
@@ -222,7 +237,9 @@ enum WebKitIPCBoundary {
                     let file = folder.appendingPathComponent(name.trimmingCharacters(in: CharacterSet(charactersIn: "/")))
                     // Check that the resource exists without reading its code
                     // into the UI process. WebKit owns source serialization.
-                    guard try file.checkResourceIsReachable() else { throw error }
+                    guard try file.checkResourceIsReachable() else {
+                        throw refusal("Its content script file \(name) is missing")
+                    }
                 }
             }
         }
