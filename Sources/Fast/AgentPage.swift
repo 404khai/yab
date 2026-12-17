@@ -1009,7 +1009,14 @@ enum AgentPage {
     }
 
     static func insert(_ web: any PageHandle, _ text: String) {
-        guard web.engine == .chromium || web.window != nil else { insertInScript(web, text); return }
+        // Words with a line break in them go in through the page's own
+        // editing (AgentKeys.insertScript): the field is given a break
+        // rather than the paragraph an engine's own newline makes, which
+        // a page that sends on Return takes for a Return.
+        guard !text.contains(where: \.isNewline), web.engine == .chromium || web.window != nil else {
+            insertInScript(web, text)
+            return
+        }
         web.insertAgentText(text)
     }
 
@@ -1025,7 +1032,13 @@ enum AgentPage {
     }
 
     static func send(_ web: any PageHandle, _ strokes: [Stroke]) {
-        guard web.engine == .chromium || web.window != nil else { pressInScript(web, strokes); return }
+        // A press with a line break or a tab in its text goes to the page
+        // in one script run, which gives a field that text (AgentKeys.keysScript),
+        // in the order the keys around it land in.
+        guard !strokes.contains(where: \.typesText), web.engine == .chromium || web.window != nil else {
+            pressInScript(web, strokes)
+            return
+        }
         web.sendAgentKeys(strokes)
     }
 }

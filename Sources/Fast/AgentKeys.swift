@@ -169,6 +169,17 @@ extension AgentPage {
       else if (command === 'forwardDelete') el.setRangeText('', start, start === end ? end + 1 : end, 'end');
       el.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: command, data: command === 'insertText' ? value : null }));
     }
+    // Typed text as the field takes it: its lines, and a break between
+    // them. A break is the field's own line break (a textarea's newline, an
+    // editor's <br>), never a Return, which would send what the words were
+    // going into. An input has no lines, so a break there is nothing.
+    function write(el, kind, text) {
+      const lines = String(text).split(/\\r\\n|\\r|\\n/);
+      for (let i = 0; i < lines.length; i++) {
+        if (i && kind !== 'line') edit(el, kind === 'rich' ? 'insertLineBreak' : 'insertText', '\\n');
+        if (lines[i]) edit(el, 'insertText', lines[i]);
+      }
+    }
     function focusables(doc) {
       const q = 'a[href],button,input,select,textarea,[tabindex],[contenteditable=true],[contenteditable=""],summary';
       return [...doc.querySelectorAll(q)].filter(el => !el.disabled && el.tabIndex >= 0 && el.type !== 'hidden'
@@ -190,15 +201,16 @@ extension AgentPage {
 
     """
 
-    /// Words into what has focus in one insertion, as an input method puts
-    /// them, for a web view with no window.
+    /// Words into what has focus, as a person's typing puts them, for a web
+    /// view with no window, or words with a line break in them (AgentPage.insert).
     static func insertInScript(_ web: any PageHandle, _ text: String) {
         web.call(insertScript, arguments: ["text": text], in: .agent) { _ in }
     }
 
     static let insertScript = keysHelpers + """
     const el = focused();
-    if (field(el)) edit(el, 'insertText', text);
+    const kind = field(el);
+    if (kind) write(el, kind, text);
     return true;
     """
 
@@ -207,6 +219,14 @@ extension AgentPage {
     static let keysScript = keysHelpers + """
     for (const s of strokes) {
       const el = focused();
+      // A line break or a tab in typed text: the field takes it as text
+      // (write), so the page hears no key that could mean Return.
+      if (s.typesText) {
+        const kind = field(el);
+        if (kind) write(el, kind, s.text);
+        fire(focused(), 'keyup', s);
+        continue;
+      }
       const go = fire(el, 'keydown', s);
       let typed = false;
       if (go && s.text && !s.meta && !s.ctrl) {

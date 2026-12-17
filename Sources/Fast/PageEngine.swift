@@ -386,9 +386,14 @@ struct PageKey: Equatable {
     /// Enter or Space: presses what has the focus, a Send among them.
     var presses: Bool { key == "Enter" || key == " " }
 
+    /// A line break or a tab in typed text. It is what the field takes as
+    /// its own text, not a key: sent as a key event, a line break reaches
+    /// the page as a Return, which sends what the text was going into.
+    var typesText: Bool { text.count == 1 && text.unicodeScalars.allSatisfy { $0.value < 0x20 } }
+
     /// For the script.
     var json: [String: Any] {
-        ["key": key, "code": domCode, "keyCode": keyCode, "text": text,
+        ["key": key, "code": domCode, "keyCode": keyCode, "text": text, "typesText": typesText,
          "meta": command, "shift": shift, "alt": option, "ctrl": control]
     }
 }
