@@ -4,15 +4,13 @@ import Testing
 import WebKit
 @testable import Fast
 
-// Issue #1157: a download whose link answers 302 from one origin to another
+// Issue #1157: a download whose link answered 302 from one origin to another
 // (every GitHub release asset) never started, and the server saw no request
-// for the address it pointed at. The redirect's own response reached the
-// page's response policy, which had no word for a 3xx: an octet-stream it
-// cannot show was turned into `.download`, so WebKit made the empty redirect
-// the file and never followed it. Same-origin redirects stayed on the same
-// process and never put the redirect to that question, which is why only the
-// cross-origin hop was reported. PageResponsePolicy answers `.allow` for a
-// 3xx now; these run the reporter's case through a page, on that policy.
+// for the address it pointed at, while the same-origin redirect downloaded
+// fine. Nothing in the suite ran that hop through a page, so these do: the
+// redirect is followed, the other origin serves the file, and its bytes are
+// the file's. The second test pins the response policy's order, a 3xx is a
+// redirect before it is a file, even when it carries an attachment.
 @MainActor @Suite(.serialized)
 struct DownloadRedirectTests {
     /// One origin with two answers: a 302 to another origin's `/file.bin`,
