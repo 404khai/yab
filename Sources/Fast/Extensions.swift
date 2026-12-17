@@ -2571,7 +2571,12 @@ final class Extensions: NSObject, ObservableObject {
         try? FileManager.default.removeItem(at: candidate.staged)
     }
 
-    func remove(_ id: String) {
+    /// Takes it out. `byHand`: the person's removal (Settings, the
+    /// puzzle's list, Chromium's own control), the only kind sync sends to
+    /// the other Macs (SyncAddons.removedByHand, register 3498); sync's own
+    /// and Undo Joining's are not.
+    func remove(_ id: String, byHand: Bool = true) {
+        if byHand, signIn == nil, installed.contains(where: { $0.id == id }) { SyncAddons.noteRemovedByHand(id) }
         let context = contexts[id]
         starting.remove(id)
         asleep.remove(id)
