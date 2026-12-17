@@ -59,4 +59,27 @@ struct ChromiumFocusHandoffTests {
         page.syncRemoteFocus()
         #expect(page.queueTail == queuedBeforeFocus)
     }
+
+    /// The click that opens Chrome's date picker makes its window the helper's
+    /// key window, so Yab's own window is no longer key while the page is still
+    /// the one being clicked into. Clearing the page's focus there closes the
+    /// picker before the day chosen is applied (#1003).
+    @Test func aWindowOfTheHelpersOwnKeepsThePageKeyboard() {
+        #expect(ChromiumPage.pageHasKeyboard(resigning: false, windowIsKey: false, helperHoldsKeyboard: true,
+                                             firstResponder: true, hidden: false, covered: false))
+    }
+
+    @Test func anotherApplicationsWindowTakesThePageKeyboard() {
+        #expect(!ChromiumPage.pageHasKeyboard(resigning: false, windowIsKey: false, helperHoldsKeyboard: false,
+                                              firstResponder: true, hidden: false, covered: false))
+    }
+
+    @Test func aPageThatResignsOrLosesItsResponderHasNoKeyboard() {
+        #expect(!ChromiumPage.pageHasKeyboard(resigning: true, windowIsKey: true, helperHoldsKeyboard: true,
+                                              firstResponder: true, hidden: false, covered: false))
+        #expect(!ChromiumPage.pageHasKeyboard(resigning: false, windowIsKey: true, helperHoldsKeyboard: true,
+                                              firstResponder: false, hidden: false, covered: false))
+        #expect(!ChromiumPage.pageHasKeyboard(resigning: false, windowIsKey: true, helperHoldsKeyboard: true,
+                                              firstResponder: true, hidden: false, covered: true))
+    }
 }

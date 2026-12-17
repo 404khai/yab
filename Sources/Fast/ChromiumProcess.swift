@@ -17,6 +17,14 @@ final class ChromiumProcess {
     /// That helper's end, from its termination handler.
     private var processExit: ChildExit?
     var processID: pid_t? { process?.isRunning == true ? process?.processIdentifier : nil }
+    /// Whether the helper holds the keyboard for a window of its own: Chrome's
+    /// date picker, its save panel, an extension popup's menu. The helper
+    /// keeps activation only for one of those and hands it back as soon as it
+    /// goes (YabCore main.mm), so the helper being the active app names one.
+    var holdsKeyboard: Bool {
+        guard let processID, let front = NSWorkspace.shared.frontmostApplication else { return false }
+        return front.processIdentifier == processID
+    }
     private var directory: URL?
     private var generation = UUID()
     private var pages: [String: WeakPage] = [:]

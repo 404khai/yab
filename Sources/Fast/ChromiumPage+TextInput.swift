@@ -30,10 +30,26 @@ extension ChromiumPage {
         syncRemoteFocus()
     }
 
-    /// The page has focus only while this view is first responder of the key window.
+    /// Whether the page has the keyboard. This view as the key window's first
+    /// responder is the usual answer, and so is the helper holding the
+    /// keyboard for a window of its own: Chrome's date picker, its save panel,
+    /// an extension popup's menu. The page's Chrome draws that window, so the
+    /// page is still the one being typed into. Taking its focus away closes an
+    /// open date picker before the click that chose a day reaches it, and the
+    /// day is lost with no input or change event (#1003).
+    static func pageHasKeyboard(resigning: Bool, windowIsKey: Bool, helperHoldsKeyboard: Bool,
+                                firstResponder: Bool, hidden: Bool, covered: Bool) -> Bool {
+        !resigning && firstResponder && !hidden && !covered && (windowIsKey || helperHoldsKeyboard)
+    }
+
+    /// The page has focus only while this view is first responder of the key window,
+    /// or while the helper holds the keyboard for a window of its own.
     func syncRemoteFocus(resigning: Bool = false) {
         syncNativeInputContext(resigning: resigning)
-        let focused = !resigning && window?.isKeyWindow == true && window?.firstResponder === self && !isHiddenOrHasHiddenAncestor && !windowCovered
+        let focused = Self.pageHasKeyboard(resigning: resigning, windowIsKey: window?.isKeyWindow == true,
+                                          helperHoldsKeyboard: ChromiumProcess.shared.holdsKeyboard,
+                                          firstResponder: window?.firstResponder === self,
+                                          hidden: isHiddenOrHasHiddenAncestor, covered: windowCovered)
         // The pointer comes back with focus, before Chromium ends the lock.
         if !focused { ChromiumPointerLock.release(self) }
         if !focused, remoteFocused == true || hasMarkedText() { discardNativeComposition() }
