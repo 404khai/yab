@@ -8539,6 +8539,9 @@ final class Bench {
             if let dots = request["spaceDots"] as? Bool { browser.prefs.spaceDots = dots }
             if let names = request["spaceNames"] as? Bool { browser.prefs.spaceNames = names }
             if let compact = request["compactField"] as? Bool { browser.prefs.compactField = compact }
+            if Store.testing, let style = (request["fieldStyle"] as? String).flatMap(FieldStyle.init(rawValue:)) {
+                browser.prefs.fieldStyle = style
+            }
             // The column out over the page as a card, as the edge brings it.
             if let on = request["sidepeek"] as? Bool, browser.prefs.sidebar, browser.prefs.sideShut {
                 Brim.bring(browser, out: on)

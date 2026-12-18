@@ -299,6 +299,10 @@ final class ChromiumProcess {
         buffered.forEach(page.receive)
         page.accessibilityAttached()
     }
+    /// The probe waits for OnBeforeClose without delivering it to the detached page.
+    func bufferedCloseForTesting(_ id: String) -> Bool {
+        Store.testing && early.contains { $0.tab == id && $0.name == "tab.closed" }
+    }
     func detach(_ id: String) {
         pages.removeValue(forKey: id)
         guard let client else { return }

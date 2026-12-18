@@ -2341,6 +2341,20 @@ static void Request(NSDictionary* request) {
   if (NativeSwitchGroupRequest(method, p, id)) return;
   if (LifecycleBatchRequest(method, p, id)) return;
   auto found = tabs.find(Key(S(p, @"tab")));
+  // IDs are allocated monotonically and never reused in this helper. Only a
+  // previously issued ID absent from the map has no document left to ask.
+  // An unready or closing entry might still own a live document.
+  if (found == tabs.end() && [method isEqual:@"tab.close.prepare"] &&
+      [p[@"reportAbsent"] isEqual:@YES]) {
+    NSString* remote = S(p, @"tab");
+    NSString* owner = S(p, @"owner");
+    NSInteger number = [remote hasPrefix:@"tab-"] ? [remote substringFromIndex:4].integerValue : 0;
+    if (number > 0 && number <= tabSequence && [remote isEqual:[NSString stringWithFormat:@"tab-%ld", (long)number]] &&
+        owner.length && owner.length <= 128) {
+      Reply(id, @{@"version": @1, @"phase": @"absent", @"tab": remote, @"owner": owner});
+      return;
+    }
+  }
   const bool resetTouch = [method isEqual:@"input.resetTouch"];
   if (found == tabs.end() || !found->second.browser || (found->second.closing && !resetTouch)) { Reply(id, nil, @"Unknown or unready tab"); return; }
   Tab& t = found->second;
