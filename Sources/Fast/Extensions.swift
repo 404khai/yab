@@ -2105,11 +2105,15 @@ final class Extensions: NSObject, ObservableObject {
     static func checkWorker(_ context: WKWebExtensionContext, within: Duration = .seconds(20), failed: @escaping @MainActor @Sendable () -> Void) {
         guard context.webExtension.hasBackgroundContent else { return }
         let check = WorkerCheck()
-        context.loadBackgroundContent { error in
-            MainActor.assumeIsolated {
+        Task { @MainActor in
+            do {
+                try await context.loadBackgroundContent()
                 guard !check.done else { return }
                 check.done = true
-                if error != nil { failed() }
+            } catch {
+                guard !check.done else { return }
+                check.done = true
+                failed()
             }
         }
         Task { @MainActor in
@@ -3716,7 +3720,7 @@ final class Extensions: NSObject, ObservableObject {
             // after ten seconds ("Rabby failed to start").
             if context.webExtension.hasBackgroundContent, !Extensions.workerAwake(context) {
                 trace(id, "its button woke the worker")
-                context.loadBackgroundContent { _ in }
+                Task { try? await context.loadBackgroundContent() }
             }
             let own = anchors[id]?.view
             ExtensionPopup.shared.show(url, for: context, from: own?.window != nil ? own : anchors[Extensions.menuAnchor]?.view, reusing: panel)
