@@ -180,4 +180,74 @@ struct PlacePicksTests {
         loot.putBack(gone)
         #expect(loot.kept.map(\.name) == ["f3.zip", "f2.zip", "f1.zip", "f0.zip"])
     }
+
+    @MainActor @Test func downloadsAreKeptPerProfile() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let loot = Loot(file: folder.appendingPathComponent("downloads.json"))
+        let a = Space.firstID
+        let b = UUID()
+        let now = Date()
+        loot.add(Keep(name: "a.pdf", from: "a.example", path: folder.appendingPathComponent("a.pdf").path,
+                      date: now, pageTitle: "Page A"), for: a)
+        loot.add(Keep(name: "b.pdf", from: "b.example", path: folder.appendingPathComponent("b.pdf").path,
+                      date: now.addingTimeInterval(1), pageTitle: "Page B"), for: b)
+        #expect(loot.kept(for: a).map(\.name) == ["a.pdf"])
+        #expect(loot.kept(for: b).map(\.name) == ["b.pdf"])
+        let gone = loot.forget(loot.kept(for: b))
+        #expect(loot.kept(for: b).isEmpty)
+        loot.putBack(gone)
+        #expect(loot.kept(for: b).map(\.name) == ["b.pdf"])
+        loot.forgetAll(for: a)
+        #expect(loot.kept(for: a).isEmpty)
+        #expect(loot.kept(for: b).map(\.name) == ["b.pdf"])
+    }
+
+    @MainActor @Test func renamingAKeepKeepsItsProfile() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let raw = folder.appendingPathComponent("raw.pdf")
+        try Data("fixture".utf8).write(to: raw)
+        let loot = Loot(file: folder.appendingPathComponent("downloads.json"))
+        let b = UUID()
+        loot.add(Keep(name: raw.lastPathComponent, from: "example.test", path: raw.path, date: Date()), for: b)
+        let moved = try #require(loot.rename(loot.kept(for: b)[0], to: "Final.pdf"))
+        #expect(moved.profile == b)
+        #expect(loot.kept(for: b).map(\.name) == ["Final.pdf"])
+        #expect(loot.kept(for: Space.firstID).isEmpty)
+    }
+
+    @MainActor @Test func downloadRowsShowOnlyTheActiveProfilesKeeps() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let loot = Loot(file: folder.appendingPathComponent("downloads.json"))
+        let id = UUID()
+        let browser = Browser(windowID: id)
+        defer { try? FileManager.default.removeItem(at: Store.file("session-window-\(id.uuidString).json")) }
+        browser.loot = loot
+        browser.query.place = .downloads
+        browser.query.spot = 0
+        let now = Date()
+        loot.add(Keep(name: "mine.pdf", from: "fixture.invalid", path: folder.appendingPathComponent("mine.pdf").path,
+                      date: now, page: URL(string: "https://fixture.invalid/mine"), pageTitle: "Mine"),
+                 for: Space.firstID)
+        loot.add(Keep(name: "theirs.pdf", from: "fixture.invalid", path: folder.appendingPathComponent("theirs.pdf").path,
+                      date: now, page: URL(string: "https://fixture.invalid/theirs"), pageTitle: "Theirs"),
+                 for: UUID())
+        let items = browser.placeItems
+        #expect(items.map(\.title).contains("mine.pdf"))
+        #expect(!items.map(\.title).contains("theirs.pdf"))
+        #expect(items.contains { $0.source?.contains("Mine") == true })
+        #expect(!items.contains { $0.source?.contains("Theirs") == true })
+    }
+
+    @Test func legacyDownloadRowBelongsToTheSharedProfile() throws {
+        let data = Data("""
+            {"name":"old.pdf","from":"example.test","path":"/tmp/old.pdf","date":0}
+            """.utf8)
+        let keep = try JSONDecoder().decode(Keep.self, from: data)
+        #expect(keep.profile == nil)
+        #expect(keep.belongs(to: Space.firstID))
+    }
 }

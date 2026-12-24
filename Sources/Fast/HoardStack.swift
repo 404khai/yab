@@ -497,7 +497,7 @@ struct HoardStackView: View {
     private var entries: [Entry] {
         let room = max(1, min(HoardStack.most, fits()))
         var items: [(Date, Item)] = hoard.fetches.map { ($0.started, .fetch($0)) }
-        items += loot.kept.map { ($0.date, .keep($0)) }
+        items += loot.kept(for: browser.space.profileID).map { ($0.date, .keep($0)) }
         // Up for one file: that one alone.
         if let only = phase.only, items.contains(where: { $0.1.id == only }) { items = items.filter { $0.1.id == only } }
         // Keep the most recent files, with the newest nearest the button,

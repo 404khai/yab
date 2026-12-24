@@ -105,9 +105,10 @@ struct Candidates {
             }
             found.threads = Array(rows.values.sorted { (score[$0.id] ?? 0, $0.at) > (score[$1.id] ?? 0, $1.at) }.prefix(8))
         }
-        found.files = Array(browser.loot.kept.filter { matches($0.name + " " + ($0.was ?? "") + " " + ($0.page?.host() ?? "")) }
+        let keeps = browser.loot.kept(for: browser.space.profileID)
+        found.files = Array(keeps.filter { matches($0.name + " " + ($0.was ?? "") + " " + ($0.page?.host() ?? "")) }
             .sorted { $0.date > $1.date }.prefix(6))
-        if found.files.isEmpty { found.files = Array(browser.loot.kept.sorted { $0.date > $1.date }.prefix(4)) }
+        if found.files.isEmpty { found.files = Array(keeps.sorted { $0.date > $1.date }.prefix(4)) }
         found.clips = Array(Clips.shared.find(content.joined(separator: " ")).prefix(6))
         if found.clips.isEmpty { found.clips = Array(Clips.shared.items.prefix(4)) }
         let chats = Chats.shared.all.filter { $0.archived != true }

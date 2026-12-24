@@ -338,9 +338,9 @@ extension Browser {
         case .downloads:
             // Mail's files and the words inside all of them, read again.
             FileShelf.shared.refresh()
-            FileShelf.shared.learn(loot.kept.filter(\.stillThere).map(\.path))
+            FileShelf.shared.learn(loot.kept(for: space.profileID).filter(\.stillThere).map(\.path))
             var counts: [String: Int] = [:]
-            for keep in loot.kept { counts[keep.page?.host() ?? keep.from, default: 0] += 1 }
+            for keep in loot.kept(for: space.profileID) { counts[keep.page?.host() ?? keep.from, default: 0] += 1 }
             // Ties by name, so the list stays put from one opening to the next.
             query.stock.sites = counts.filter { !$0.key.isEmpty }.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
                 .prefix(6).map { ($0.key, $0.value) }
@@ -402,7 +402,7 @@ extension Browser {
         let snippetsKey: String = place == .snippets ? MailSnippets.shared.all.map { one -> String in
             "\(one.id)\(one.name)\(one.body.hashValue)\(one.uses)\(one.mailOnly)\(one.hotkey)"
         }.joined() : ""
-        let key = ["\(ObjectIdentifier(self))", place.rawValue, typed, "\(query.placeFilter)", "\(loot.version)", active?.address?.host() ?? "",
+        let key = ["\(ObjectIdentifier(self))", place.rawValue, typed, "\(query.placeFilter)", "\(loot.version)", space.profileID.uuidString, active?.address?.host() ?? "",
                    "\(stock.logins.count).\(stock.cards.count).\(stock.addresses.count).\(stock.asked).\(stock.visits.count)",
                    "\(stock.shared.count).\(stock.weak.count).\(stock.leaked.count).\(stock.codes.count).\(stock.version).\(stock.wallets?.count ?? -1)",
                    stock.site ?? "", query.edit.map { $0.new ? $0.title + $0.value("title") : "" } ?? "",
@@ -570,7 +570,7 @@ extension Browser {
         }
         var dated: [(date: Date, item: PlaceItem)] = []
         if filter == 0 || filter == 1 || kinds[filter] != nil {
-            for keep in loot.kept where kept(keep.name) && from(keep.page?.host() ?? keep.from) {
+            for keep in loot.kept(for: space.profileID) where kept(keep.name) && from(keep.page?.host() ?? keep.from) {
                 let there = keep.stillThere
                 var source = "From " + (keep.pageTitle.map { "\(Browser.siteName(keep.page?.host() ?? keep.from)) · \($0)" } ?? keep.from)
                 let (hit, line) = found(keep.name + " " + (keep.was.map { $0 + " " } ?? "") + source, path: there ? keep.path : nil)
@@ -1035,7 +1035,7 @@ extension Browser {
             title = pick(["Nothing here", "Nothing used in the last 30 days", "No accounts with one-time codes",
                           "No leaked passwords", "No reused passwords", "No weak passwords"])
         case .downloads:
-            guard !loot.kept.isEmpty || !hoard.fetches.isEmpty else { return nil }
+            guard !loot.kept(for: space.profileID).isEmpty || !hoard.fetches.isEmpty else { return nil }
             title = pick(["No files", "Nothing downloaded", "No files from mail", "Nothing sent", "No images", "No documents"]) + (site.map { " from " + $0 } ?? "")
         case .purchases:
             let book = Purchases.shared
@@ -1498,7 +1498,7 @@ extension Browser {
                     title: "Clear the list of downloads?", detail: "The files stay where they are, in the Finder.",
                     glyph: "arrow.down.circle", yes: "Clear List"
                 ))
-                if yes { self.loot.forgetAll() }
+                if yes { self.loot.forgetAll(for: self.space.profileID) }
             }
         }]
     }

@@ -1424,7 +1424,7 @@ enum ExtensionShims {
             }
             return ExtensionDownloads.started(download, by: id)
         case "downloads.search":
-            return ExtensionDownloads.search(first as? [String: Any] ?? [:], loot: browser.loot)
+            return ExtensionDownloads.search(first as? [String: Any] ?? [:], loot: browser.loot, profile: browser.space.profileID)
         case "downloads.open", "downloads.show":
             guard let index = first as? Int, let item = ExtensionDownloads.item(index), !item.filename.isEmpty else {
                 throw Unsupported(what: "Invalid download id")
@@ -1441,7 +1441,7 @@ enum ExtensionShims {
             NSWorkspace.shared.open(browser.prefs.downloads)
             return nil
         case "downloads.erase":
-            return ExtensionDownloads.erase(first as? [String: Any] ?? [:], loot: browser.loot)
+            return ExtensionDownloads.erase(first as? [String: Any] ?? [:], loot: browser.loot, profile: browser.space.profileID)
         case "downloads.pause":
             try await ExtensionDownloads.pause(first as? Int ?? -1, hoard: browser.hoard)
             return nil

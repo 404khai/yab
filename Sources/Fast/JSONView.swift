@@ -316,6 +316,7 @@ extension Browser {
         let title = tab.title
         let page = tab.address
         let folder = downloadFolder(for: tab)
+        let profile = Spaces.ownSpace(of: tab.store) ?? space.profileID
         JSONView.bytes(of: tab) { [weak self] data in
             guard let self, let data else { return }
             let target = Browser.free(name, in: folder)
@@ -324,7 +325,7 @@ extension Browser {
             } catch {
                 return self.announce("Couldn\u{2019}t save \(name)", mark: "exclamationmark.triangle")
             }
-            self.loot.add(Keep(name: target.lastPathComponent, from: from, path: target.path, date: Date(), page: page, pageTitle: title))
+            self.loot.add(Keep(name: target.lastPathComponent, from: from, path: target.path, date: Date(), page: page, pageTitle: title), for: profile)
             self.hoard.lifting()
             self.hoard.touched(target.lastPathComponent)
             JSONView.saved = target

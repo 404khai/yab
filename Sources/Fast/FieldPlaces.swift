@@ -1002,7 +1002,7 @@ extension Browser {
     /// Downloads' news for the empty field: files coming in, or one that
     /// arrived in the last ten minutes. Nil when there is none.
     func downloadNews(now: Date) -> String? {
-        DownloadNews.detail(now: now, started: hoard.fetches.filter { !$0.failed }.map(\.started), kept: loot.kept)
+        DownloadNews.detail(now: now, started: hoard.fetches.filter { !$0.failed }.map(\.started), kept: loot.kept(for: space.profileID))
     }
 
     /// The commands for the text selected on the page under the field, as
@@ -1322,7 +1322,8 @@ extension Browser {
         case .downloads:
             let going = hoard.fetches.filter { !$0.failed }.count
             if going > 0 { return "\(going) downloading" }
-            return loot.kept.isEmpty ? "" : "\(loot.kept.count) file\(loot.kept.count == 1 ? "" : "s")"
+            let count = loot.kept(for: space.profileID).count
+            return count == 0 ? "" : "\(count) file\(count == 1 ? "" : "s")"
         case .passwords:
             guard let host = active?.address?.host(), !host.isEmpty else { return "" }
             return "for \(Browser.site(host)) and every site"

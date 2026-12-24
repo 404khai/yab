@@ -454,7 +454,7 @@ extension Browser: WKNavigationDelegate, WKUIDelegate {
             page: page,
             pageTitle: title,
             source: source
-        ))
+        ), for: space.profileID)
         hoard.touched(file.lastPathComponent)
     }
 

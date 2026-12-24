@@ -1088,7 +1088,8 @@ final class Capture {
                 }
                 guard !unkept else { return }
                 loot.add(Keep(name: file.lastPathComponent, from: page?.host() ?? "", path: file.path, date: Date(),
-                              page: page, pageTitle: shot.title.isEmpty ? nil : shot.title))
+                              page: page, pageTitle: shot.title.isEmpty ? nil : shot.title),
+                         for: browser.space.profileID)
             }
         }
     }

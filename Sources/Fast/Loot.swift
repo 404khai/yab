@@ -23,12 +23,20 @@ struct Keep: Codable, Identifiable, Equatable {
     var renamed: Date?
     /// Transient: a visual reveal only when an old-name snapshot was made.
     var revealing: Date? = nil
+    /// The profile whose list the row belongs to. Nil for rows written
+    /// before downloads were kept per profile: those are the shared
+    /// profile's.
+    var profile: UUID? = nil
 
     private enum CodingKeys: String, CodingKey {
-        case name, from, path, date, page, pageTitle, source, was, renamed
+        case name, from, path, date, page, pageTitle, source, was, renamed, profile
     }
 
     var id: String { path }
+
+    func belongs(to profile: UUID) -> Bool {
+        (self.profile ?? Space.firstID) == profile
+    }
 
     var url: URL { URL(fileURLWithPath: path) }
     var stillThere: Bool { FileManager.default.fileExists(atPath: path) }
@@ -53,13 +61,24 @@ final class Loot: ObservableObject {
         if persist { load() }
     }
 
-    func add(_ keep: Keep) {
+    /// The rows in one profile's list. Rows without a profile belong to
+    /// the shared profile.
+    func kept(for profile: UUID) -> [Keep] {
+        kept.filter { $0.belongs(to: profile) }
+    }
+
+    func add(_ keep: Keep, for profile: UUID = Space.firstID) {
+        var keep = keep
+        keep.profile = profile
         // Start as soon as the completed file is known, before its badge rises.
         HoardPictures.shared.load(keep.url) { _ in }
         kept.removeAll { $0.path == keep.path }
         kept.insert(keep, at: 0)
-        // Fifty is more than anybody scrolls back through.
-        if kept.count > 50 { kept.removeLast(kept.count - 50) }
+        // Fifty is more than anybody scrolls back through, in each profile's list.
+        let mine = kept.indices.filter { kept[$0].belongs(to: profile) }
+        if mine.count > 50 {
+            for index in mine.dropFirst(50).reversed() { kept.remove(at: index) }
+        }
         save()
     }
 
@@ -130,8 +149,8 @@ final class Loot: ObservableObject {
 
     /// Only the list is emptied. Files you asked for are yours, and deleting
     /// them is the Finder's business, not a browser's.
-    func forgetAll() {
-        kept = []
+    func forgetAll(for profile: UUID = Space.firstID) {
+        kept.removeAll { $0.belongs(to: profile) }
         save()
     }
 

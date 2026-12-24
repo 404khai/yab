@@ -701,7 +701,10 @@ final class Hoard: ObservableObject {
     }
 
     /// Something going, or kept, for the column's stack to show.
-    var anything: Bool { !fetches.isEmpty || !(browser?.loot.kept.isEmpty ?? true) }
+    var anything: Bool {
+        guard let browser else { return !fetches.isEmpty }
+        return !fetches.isEmpty || !browser.loot.kept(for: browser.space.profileID).isEmpty
+    }
 
     /// The column's cards risen, for the bench: up, not only on screen.
     var stackOut: Bool { stack?.phase.out ?? false }
@@ -754,13 +757,14 @@ final class Hoard: ObservableObject {
     }
 
     func picture(named name: String, done: @escaping (NSImage) -> Void) {
-        guard let keep = browser?.loot.kept.first(where: { $0.name == name }) else { return }
+        guard let browser, let keep = browser.loot.kept(for: browser.space.profileID).first(where: { $0.name == name }) else { return }
         HoardPictures.shared.image(keep.url, done: done)
     }
 
     private var carrierArt: HoardCarrier.Art {
         if let waiting {
-            return .file(waiting, browser?.loot.kept.first(where: { $0.name == waiting })?.url)
+            let profile = browser?.space.profileID ?? Space.firstID
+            return .file(waiting, browser?.loot.kept(for: profile).first(where: { $0.name == waiting })?.url)
         }
         return .dial(HoardDialInks(tone: browser?.chorus.tone, look: window?.effectiveAppearance),
                      gauge.whole, going.isEmpty && unseen)
@@ -2366,7 +2370,7 @@ struct HoardList: View {
     let browser: Browser
 
     private var kept: [Keep] {
-        Array(loot.kept.prefix(max(0, 4 - hoard.fetches.count)))
+        Array(loot.kept(for: browser.space.profileID).prefix(max(0, 4 - hoard.fetches.count)))
     }
 
     var body: some View {
