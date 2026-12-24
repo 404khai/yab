@@ -40,6 +40,51 @@ struct ChromiumExtensionPackagesTests {
         }
     }
 
+    @Test func removalDropsOnlyTheRemovedExtensionsPackages() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent("native-package-remove-" + UUID().uuidString)
+        defer { try? files.removeItem(at: root) }
+        let digest = String(repeating: "a", count: 64)
+        let other = String(repeating: "b", count: 32)
+        try files.createDirectory(at: root.appendingPathComponent("\(id)/\(digest)"), withIntermediateDirectories: true)
+        try Data("crx".utf8).write(to: root.appendingPathComponent("\(id)/\(digest).crx"))
+        try files.createDirectory(at: root.appendingPathComponent("Unpacked/\(id)"), withIntermediateDirectories: true)
+        try files.createDirectory(at: root.appendingPathComponent(other), withIntermediateDirectories: true)
+
+        for refused in ["not-an-id", String(repeating: "z", count: 32), String(repeating: "a", count: 31)] {
+            #expect(throws: Crx.Refused.self) { try ChromiumExtensionPackages.remove(refused, root: root) }
+        }
+        #expect(files.fileExists(atPath: root.appendingPathComponent(id).path))
+
+        try ChromiumExtensionPackages.remove(id, root: root)
+        #expect(!files.fileExists(atPath: root.appendingPathComponent(id).path))
+        #expect(files.fileExists(atPath: root.appendingPathComponent(other).path))
+        #expect(files.fileExists(atPath: root.appendingPathComponent("Unpacked/\(id)").path))
+    }
+
+    @Test @MainActor @available(macOS 15.4, *)
+    func anotherSignInsPackageSurvivesRemoval() throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent("native-package-sign-in-" + UUID().uuidString)
+        defer { try? files.removeItem(at: root) }
+        let letters = Array("abcdefghijklmnop")
+        let kept = String((0..<32).map { _ in letters.randomElement()! })
+        let signIn = UUID(), other = UUID()
+        let list = Extensions.list(of: other)
+        try files.createDirectory(at: list.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let item = Installed(id: kept, name: "Kept", version: "1", enabled: true, fromStore: true, permissions: [])
+        try JSONEncoder().encode([item]).write(to: list)
+        defer { try? files.removeItem(at: list) }
+        try files.createDirectory(at: root.appendingPathComponent(kept), withIntermediateDirectories: true)
+
+        Extensions.reclaimChromiumPackages(kept, signIn: signIn, root: root)
+        #expect(files.fileExists(atPath: root.appendingPathComponent(kept).path))
+
+        try files.removeItem(at: list)
+        Extensions.reclaimChromiumPackages(kept, signIn: signIn, root: root)
+        #expect(!files.fileExists(atPath: root.appendingPathComponent(kept).path))
+    }
+
     @Test func theStoreIsAskedAsThePinnedEngine() throws {
         let fetch = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("scripts/cef/fetch.sh")

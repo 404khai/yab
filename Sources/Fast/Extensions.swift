@@ -2623,8 +2623,16 @@ final class Extensions: NSObject, ObservableObject {
         if !elsewhere {
             try? FileManager.default.removeItem(at: Extensions.folder(for: id))
             if let native = ChromiumExtensionPackages.existingUnpacked(id) { try? FileManager.default.removeItem(at: native) }
+            Extensions.reclaimChromiumPackages(id, signIn: signIn)
         }
         forgetData(of: id, context: context)
+    }
+
+    /// Drops what Chromium kept for an extension being removed, unless
+    /// another sign-in still has it or an install or update is using it.
+    static func reclaimChromiumPackages(_ id: String, signIn: UUID?, root: URL = Store.file("ChromiumPackages")) {
+        guard !installedElsewhere(id, than: signIn), !ChromiumExtensions.packageInUse(id) else { return }
+        try? ChromiumExtensionPackages.remove(id, root: root)
     }
 
     /// Everything a removed extension kept, gone with it, as its card says

@@ -232,6 +232,16 @@ final class ChromiumExtensions: ObservableObject {
         id.utf8.count == 32 && id.utf8.allSatisfy { (97...112).contains($0) }
     }
 
+    /// Whether Chromium still needs the kept package of `id`: a pass is
+    /// bringing it in or updating it to a store install, or a question about
+    /// the folder it made is waiting.
+    static func packageInUse(_ id: String) -> Bool {
+        profiles.values.contains { profile in
+            profile.converging || profile.movingToStore
+                || profile.asking.contains(id) || profile.questions.contains { $0.id == id }
+        }
+    }
+
     func list(connectedTo core: YabCoreClient? = nil) async throws -> [Item] {
         let result = try await request("extension.list", connectedTo: core)
         guard case .array(let rows) = result else { throw YabCoreError.protocolViolation("Expected an extension list") }

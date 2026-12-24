@@ -96,6 +96,19 @@ enum ChromiumExtensionPackages {
         return file
     }
 
+    /// Deletes every package kept for `id` under `root`: its store-signed
+    /// CRX and each unpacked package folder. The unpacked copy in `Unpacked`
+    /// is `Extensions.remove`'s own.
+    static func remove(_ id: String, root: URL) throws {
+        guard ChromiumExtensions.validID(id), root.isFileURL else { throw Crx.Refused.notAnID }
+        let root = root.standardizedFileURL.path
+        let folder = URL(fileURLWithPath: root).appendingPathComponent(id, isDirectory: true).standardizedFileURL
+        guard folder.deletingLastPathComponent().path == root else { throw Crx.Refused.notAnID }
+        let files = FileManager.default
+        guard files.fileExists(atPath: folder.path) else { return }
+        try files.removeItem(at: folder)
+    }
+
     /// The package kept for `id` most recently, if any.
     static func existing(_ id: String, root: URL) -> URL? {
         guard ChromiumExtensions.validID(id) else { return nil }
