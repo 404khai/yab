@@ -7840,7 +7840,7 @@ final class Browser: NSObject, ObservableObject, Relaying {
         // A site the words name that can be searched: Tab makes the field
         // that site's. Said on the site's own row, and a row is made for it
         // under Return's when the list has none.
-        let offering = Scopes.offer(for: text, ending: ending)
+        let offering = Scopes.offer(for: text, ending: ending, profile: space.profileID)
         if query.offering != offering { query.offering = offering }
         if let offering, !list.contains(where: { offer in
             guard offer.isPlace || offer.kind == .open, let host = offer.url?.host()?.lowercased() else { return false }
@@ -10533,8 +10533,8 @@ extension Browser: PageEvents {
         if DiaryPage.counted[tab.id] == url { history(for: tab).retitle(url, title: tab.title) } else { history(for: tab).record(url, title: tab.title, space: visitSpace(tab)) }
         // What was asked of a site the field searches, and whether a site
         // it doesn't yet says how it is searched.
-        Scopes.landed(on: url)
-        Scopes.learn(from: tab)
+        Scopes.landed(on: url, profile: space.profileID)
+        Scopes.learn(from: tab, profile: space.profileID)
         remember(tab, at: url)
     }
 

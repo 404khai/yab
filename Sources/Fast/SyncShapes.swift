@@ -393,10 +393,23 @@ enum SyncShapes {
         "profile.json", "know.json", "form-labels.json",
     ]
 
+    /// A profile's own scopes file, scopes-<profileID>.json.
+    static func isScopesFile(_ path: String) -> Bool {
+        guard path.hasPrefix("scopes-"), path.hasSuffix(".json") else { return false }
+        let id = path.dropFirst("scopes-".count).dropLast(".json".count)
+        return UUID(uuidString: String(id)) != nil
+    }
+
+    /// A small file this app keeps whole and syncs.
+    static func isFile(_ path: String) -> Bool {
+        files.contains(path) || isScopesFile(path)
+    }
+
     /// Each file that is there, as JSON. One too big for a record stays here.
     static func files(in folder: URL) -> Collection {
+        let present = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         var out: Collection = [:]
-        for path in files {
+        for path in files + present.filter({ isScopesFile($0) }) {
             guard let data = try? Data(contentsOf: folder.appendingPathComponent(path)), data.count < 48_000,
                   var json = try? JSONDecoder().decode(Value.self, from: data) else { continue }
             // The profile's `edited` is a set: a file written before it was

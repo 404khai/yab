@@ -1633,7 +1633,7 @@ final class SyncCenter: ObservableObject {
     /// What keeps one of the small files in memory, told it changed.
     private static func reread(_ paths: Set<String>) {
         let browsers = BrowserWindows.shared.browsers
-        if paths.contains("scopes.json") { Scopes.reload() }
+        if paths.contains(where: { $0 == "scopes.json" || SyncShapes.isScopesFile($0) }) { Scopes.reload() }
         if paths.contains("quick-actions.json") { QuickActions.shared.reload() }
         if paths.contains("short-names.json") { ShortNames.shared.reload() }
         if paths.contains("hidden.json") { Curtain.shared.reload() }
@@ -2005,7 +2005,7 @@ final class SyncCenter: ObservableObject {
 
         // Files are written whole, and whatever holds one in memory reads it
         // again at once; the rest read their file each time they need it.
-        let files = (by[SyncShapes.file] ?? []).filter { SyncShapes.files.contains($0.id) }
+        let files = (by[SyncShapes.file] ?? []).filter { SyncShapes.isFile($0.id) }
         defer { if !files.isEmpty { Self.reread(Set(files.map(\.id))) } }
         for record in files {
             if record.id == "know.json", !ContextPrivacy.shared.mayTakeSync("know.json", epoch: fetched.contextEpoch, stamp: record.latest, image: ContextSyncReplay.image(record)) { continue }

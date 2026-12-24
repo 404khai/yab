@@ -169,41 +169,65 @@ enum Scopes {
     /// or icon requests escaping a unit-test fixture.
     static func withSitesForTesting(_ defaults: UserDefaults, _ body: () throws -> Void) rethrows {
         precondition(Store.testing && Store.unitTests && fixtureSettings == nil)
-        let previous = memory, previousAll = allCache, previousOn = onCache
+        let previous = shared, previousOthers = others
+        let previousAll = allCaches, previousOn = onCaches
+        let previousAsked = asked
         fixtureSettings = defaults
-        memory = Memory()
+        shared = Memory()
+        others = [:]
+        asked = [:]
         changed()
         defer {
-            memory = previous
+            shared = previous
+            others = previousOthers
+            asked = previousAsked
             fixtureSettings = nil
-            allCache = previousAll
-            onCache = previousOn
+            allCaches = previousAll
+            onCaches = previousOn
         }
         try body()
     }
 
+    /// The profile the field and Settings speak for: the window in front's,
+    /// or the original shared profile when there is none.
+    static var active: UUID { BrowserWindows.shared.activeBrowser?.space.profileID ?? Space.firstID }
+
     /// Every site that can be searched, the app's own first, each as
     /// Settings has it: its keyword and results page as you set them.
-    static var all: [Scope] {
-        if let made = allCache { return made }
+    static var all: [Scope] { all(for: active) }
+
+    /// Every site this profile can search: the app's own, the searches added
+    /// by hand (shared by every profile), and the sites learned in this
+    /// profile only.
+    static func all(for profile: UUID) -> [Scope] {
+        if let made = allCaches[profile] { return made }
         let keywords = settings.dictionary(forKey: keywordsKey) as? [String: String] ?? [:]
         let templates = settings.dictionary(forKey: templatesKey) as? [String: String] ?? [:]
-        let made = (preset + memory.learned).map { scope -> Scope in
+        let made = (preset + custom + learnedSites(for: profile)).map { scope -> Scope in
             var scope = scope
             if let keyword = keywords[scope.id] { scope.aliases = keyword.isEmpty ? [] : [keyword] }
             if let template = templates[scope.id], Engine.accepts(template) { scope.template = template }
             return scope
         }
-        allCache = made
+        allCaches[profile] = made
         return made
     }
 
-    private static var allCache: [Scope]?
+    private static var allCaches: [UUID: [Scope]] = [:]
+
+    /// Searches added by hand: the same in every profile.
+    private static var custom: [Scope] { shared.learned.filter { $0.own == true } }
+
+    /// The sites learned from OpenSearch in one profile.
+    private static func learnedSites(for profile: UUID) -> [Scope] {
+        if profile == Space.firstID { return shared.learned.filter { $0.own != true } }
+        return memory(for: profile).learned.filter { $0.own != true }
+    }
 
     /// Something about the sites changed: the lists are made again.
     private static func changed() {
-        allCache = nil
-        onCache = nil
+        allCaches = [:]
+        onCaches = [:]
     }
 
     /// The keyword a site answers to besides its name; empty for none.
@@ -244,7 +268,7 @@ enum Scopes {
     /// again when it is the same as the app's own.
     static func setTemplate(_ template: String, for scope: Scope) {
         var templates = settings.dictionary(forKey: templatesKey) as? [String: String] ?? [:]
-        let original = (preset + memory.learned).first { $0.id == scope.id }?.template
+        let original = (preset + custom + learnedSites(for: active)).first { $0.id == scope.id }?.template
         templates[scope.id] = template == original ? nil : template
         settings.set(templates, forKey: templatesKey)
         changed()
@@ -283,9 +307,9 @@ enum Scopes {
     static func add(name: String, template: String, keyword: String) -> Scope? {
         guard let scope = draft(name: name, template: template),
               aliasProblem(keyword, for: scope) == nil else { return nil }
-        memory.learned.removeAll { $0.id == scope.id }
-        memory.learned.append(scope)
-        save()
+        shared.learned.removeAll { $0.id == scope.id }
+        shared.learned.append(scope)
+        save(Space.firstID)
         changed()
         // Add Site's fields are the whole new draft, including a blank
         // keyword. An earlier address edit must not override this template
@@ -299,14 +323,16 @@ enum Scopes {
     /// The sites that are on, kept rather than read from the settings on
     /// every key: made again only when a site is turned on or off, learned
     /// or forgotten.
-    static var on: [Scope] {
-        if let made = onCache { return made }
-        let made = all.filter { !off.contains($0.id) }
-        onCache = made
+    static var on: [Scope] { on(for: active) }
+
+    static func on(for profile: UUID) -> [Scope] {
+        if let made = onCaches[profile] { return made }
+        let made = all(for: profile).filter { !off.contains($0.id) }
+        onCaches[profile] = made
         return made
     }
 
-    private static var onCache: [Scope]?
+    private static var onCaches: [UUID: [Scope]] = [:]
     private static var off: Set<String> = Set(Store.settings.stringArray(forKey: offKey) ?? [])
 
     static func isOn(_ scope: Scope) -> Bool { !off.contains(scope.id) }
@@ -335,12 +361,12 @@ enum Scopes {
     /// first; then the site the ending finishes; then, with nothing being
     /// finished, a site whose name the words begin, from two letters, three
     /// for a learned one.
-    static func offer(for typed: String, ending: String?) -> Scope? {
+    static func offer(for typed: String, ending: String?, profile: UUID? = nil) -> Scope? {
         // An extension's keyword, named whole ("to/" has a slash).
         if let keyword = ExtensionOmnibox.shared.scope(for: typed) { return keyword }
         let text = typed.trimmingCharacters(in: .whitespaces).lowercased()
         guard !text.isEmpty, !text.contains(" "), !text.contains("/") else { return nil }
-        let sites = on
+        let sites = on(for: profile ?? active)
         if let named = sites.first(where: { scope in
             scope.allHosts.contains(text) || scope.aliases.contains(text) || key(scope.name) == text || keyword(scope) == text
         }) { return named }
@@ -378,7 +404,8 @@ enum Scopes {
     /// alias ("st " for "so"). `caret` is where the caret is after the
     /// space, in the editor's UTF-16 count. A paste is never this, and is
     /// left out by the caller, as a Chromium browser leaves it out.
-    static func spaced(from old: String, to new: String, caret: Int) -> (scope: Scope, words: String)? {
+    static func spaced(from old: String, to new: String, caret: Int,
+                       profile: UUID? = nil) -> (scope: Scope, words: String)? {
         let text = new as NSString
         guard spaceStarts, old != new, caret >= 2, caret <= text.length,
               ["\u{20}", "\u{3000}"].contains(text.substring(with: NSRange(location: caret - 1, length: 1))) else { return nil }
@@ -392,17 +419,17 @@ enum Scopes {
             let was = old as NSString
             guard was.length >= caret, was.substring(to: caret - 1) == head else { return nil }
         }
-        guard let scope = aliased(head) else { return nil }
+        guard let scope = aliased(head, profile: profile) else { return nil }
         return (scope, rest)
     }
 
     /// The site this word is the alias of: the keyword in Sites' table of
     /// one that is on, or an extension's keyword.
-    static func aliased(_ word: String) -> Scope? {
+    static func aliased(_ word: String, profile: UUID? = nil) -> Scope? {
         let word = word.lowercased()
         guard !word.isEmpty else { return nil }
         if let keyword = ExtensionOmnibox.shared.scope(for: word) { return keyword }
-        return on.first { $0.aliases.contains(word) }
+        return on(for: profile ?? active).first { $0.aliases.contains(word) }
     }
 
     /// A name as it would be typed: lowercased, without spaces.
@@ -420,9 +447,9 @@ enum Scopes {
 
     /// The words last asked of this site, newest first, those that begin
     /// with, or have a word beginning with, what is typed.
-    static func recent(_ scope: Scope, matching typed: String, limit: Int = 4) -> [String] {
+    static func recent(_ scope: Scope, matching typed: String, limit: Int = 4, profile: UUID? = nil) -> [String] {
         let needle = typed.trimmingCharacters(in: .whitespaces).lowercased()
-        return (memory.asked[scope.id] ?? [])
+        return (memory(for: profile ?? active).asked[scope.id] ?? [])
             .filter { words in
                 guard !needle.isEmpty else { return true }
                 let lower = words.lowercased()
@@ -434,10 +461,11 @@ enum Scopes {
 
     /// A page landed on: if it is a results page of a site the field
     /// searches, what it was asked is remembered for that site.
-    static func landed(on url: URL) {
-        for scope in all {
+    static func landed(on url: URL, profile: UUID? = nil) {
+        let profile = profile ?? active
+        for scope in all(for: profile) {
             guard let words = scope.words(in: url) else { continue }
-            asked(words, of: scope)
+            asked(words, of: scope, profile: profile)
             return
         }
     }
@@ -445,46 +473,66 @@ enum Scopes {
     /// These words asked of the site, newest first. From the field as well
     /// as from its results page: a site that goes straight to what was
     /// asked, Wikipedia to its article, never shows one.
-    static func asked(_ words: String, of scope: Scope) {
-        var list = memory.asked[scope.id] ?? []
-        list.removeAll { $0.lowercased() == words.lowercased() }
-        list.insert(words, at: 0)
-        memory.asked[scope.id] = Array(list.prefix(20))
-        save()
+    static func asked(_ words: String, of scope: Scope, profile: UUID? = nil) {
+        let profile = profile ?? active
+        mutate(profile) { memory in
+            var list = memory.asked[scope.id] ?? []
+            list.removeAll { $0.lowercased() == words.lowercased() }
+            list.insert(words, at: 0)
+            memory.asked[scope.id] = Array(list.prefix(20))
+        }
+        save(profile)
     }
 
-    static func forget(_ scope: Scope) {
-        memory.learned.removeAll { $0.id == scope.id }
-        memory.asked[scope.id] = nil
+    static func forget(_ scope: Scope, profile: UUID? = nil) {
+        let profile = profile ?? active
+        if scope.own == true {
+            // A search added by hand is shared; forgetting it removes it
+            // everywhere, with what was asked of it.
+            shared.learned.removeAll { $0.id == scope.id }
+            shared.asked[scope.id] = nil
+            for key in Array(others.keys) {
+                others[key]?.asked[scope.id] = nil
+                save(key)
+            }
+            save(Space.firstID)
+        } else {
+            mutate(profile) { memory in
+                memory.learned.removeAll { $0.id == scope.id }
+                memory.asked[scope.id] = nil
+            }
+            save(profile)
+        }
         var templates = Store.settings.dictionary(forKey: templatesKey) as? [String: String] ?? [:]
         templates[scope.id] = nil
         Store.settings.set(templates, forKey: templatesKey)
         changed()
-        save()
     }
 
     /// Everything asked of every site, as the history is cleared.
-    static func forgetAsked() {
-        memory.asked = [:]
-        save()
+    static func forgetAsked(profile: UUID? = nil) {
+        let profile = profile ?? active
+        mutate(profile) { $0.asked = [:] }
+        save(profile)
     }
 
     // MARK: - learning a site
 
-    /// Hosts already asked this session, whatever they answered.
-    private static var asked: Set<String> = []
+    /// Hosts already asked this session in a profile, whatever they answered.
+    private static var asked: [UUID: Set<String>] = [:]
 
     /// A page finished loading: if its site isn't one the field searches
     /// yet, the page is asked whether it says how it is searched. Once a
     /// session per site, and never from a private tab.
-    static func learn(from tab: Tab) {
+    static func learn(from tab: Tab, profile: UUID? = nil) {
+        let profile = profile ?? active
         guard !tab.shy, !tab.bench, let url = tab.address, url.scheme == "https",
               let raw = url.host()?.lowercased() else { return }
         let host = raw.hasPrefix("www.") ? String(raw.dropFirst(4)) : raw
-        guard !asked.contains(host), !all.contains(where: { scope in
+        guard !(asked[profile]?.contains(host) ?? false), !all(for: profile).contains(where: { scope in
             scope.allHosts.contains { host == $0 || host.hasSuffix("." + $0) }
         }) else { return }
-        asked.insert(host)
+        asked[profile, default: []].insert(host)
         let probe = """
         (() => {
           const link = document.querySelector('link[rel="search"][type="application/opensearchdescription+xml"]');
@@ -497,12 +545,12 @@ enum Scopes {
                 guard let found = (try? result.get()) as? [String: String], let href = found["href"], !href.isEmpty,
                       let description = URL(string: href), description.scheme == "https" else { return }
                 let theme = found["theme"].flatMap { Scope.parse($0) != nil ? $0 : nil }
-                Task { await fetch(description, host: host, title: found["title"] ?? "", color: theme) }
+                Task { await fetch(description, host: host, title: found["title"] ?? "", color: theme, profile: profile) }
             }
         }
     }
 
-    private static func fetch(_ description: URL, host: String, title: String, color: String?) async {
+    private static func fetch(_ description: URL, host: String, title: String, color: String?, profile: UUID) async {
         var request = URLRequest(url: description, timeoutInterval: 8)
         request.setValue("application/opensearchdescription+xml", forHTTPHeaderField: "Accept")
         guard let (data, _) = try? await URLSession.ephemeralFetcher.data(for: request),
@@ -519,12 +567,22 @@ enum Scopes {
         var name = reader.name.trimmingCharacters(in: .whitespacesAndNewlines)
         if name.isEmpty || name.count > 30 { name = title.isEmpty || title.count > 30 ? host : title }
         let scope = Scope(id: host, name: name, template: template, color: color, learned: true)
-        guard !all.contains(where: { $0.id == host || $0.host == host }) else { return }
-        memory.learned.append(scope)
-        if memory.learned.count > 200 { memory.learned.removeFirst(memory.learned.count - 200) }
+        addLearned(scope, profile: profile)
+    }
+
+    /// A site learned from its OpenSearch description, for this profile only.
+    static func addLearned(_ scope: Scope, profile: UUID) {
+        guard !all(for: profile).contains(where: { $0.id == scope.id || $0.host == scope.host }) else { return }
+        mutate(profile) { memory in
+            memory.learned.append(scope)
+            let learned = memory.learned.indices.filter { memory.learned[$0].own != true }
+            if learned.count > 200 {
+                for index in learned.prefix(learned.count - 200).reversed() { memory.learned.remove(at: index) }
+            }
+        }
         changed()
-        save()
-        Favicons.shared.fetch(host: host)
+        save(profile)
+        Favicons.shared.fetch(host: scope.host)
     }
 
     // MARK: - the app's own
@@ -597,23 +655,58 @@ enum Scopes {
         var asked: [String: [String]] = [:]
     }
 
-    private static var file: URL { Store.file("scopes.json") }
+    /// The original shared profile's file. It also holds the searches added
+    /// by hand, which every profile shares; a search learned and the words
+    /// asked before this fix are the original profile's.
+    private static let sharedName = "scopes.json"
 
-    private static var memory: Memory = read()
+    /// A profile's own file: the shared one for the original profile (whose
+    /// old scopes.json it is), `scopes-<profileID>.json` for every other.
+    static func fileName(for profile: UUID) -> String {
+        profile == Space.firstID ? sharedName : "scopes-" + profile.uuidString + ".json"
+    }
 
-    /// The file again, as sync wrote it from another Mac (SyncCenter).
+    private static func file(_ profile: UUID) -> URL { Store.file(fileName(for: profile)) }
+
+    private static var shared: Memory = read(Space.firstID)
+    private static var others: [UUID: Memory] = [:]
+
+    /// What one profile remembers: sites learned and words asked. The shared
+    /// file holds the original profile's, alongside the searches added by
+    /// hand; each other profile has its own.
+    private static func memory(for profile: UUID) -> Memory {
+        if profile == Space.firstID { return shared }
+        if let kept = others[profile] { return kept }
+        let made = fixtureSettings == nil ? read(profile) : Memory()
+        others[profile] = made
+        return made
+    }
+
+    private static func mutate(_ profile: UUID, _ change: (inout Memory) -> Void) {
+        if profile == Space.firstID {
+            change(&shared)
+        } else {
+            var memory = memory(for: profile)
+            change(&memory)
+            others[profile] = memory
+        }
+    }
+
+    /// The files again, as sync wrote them from another Mac (SyncCenter).
     static func reload() {
-        memory = read()
+        shared = read(Space.firstID)
+        for profile in Array(others.keys) { others[profile] = read(profile) }
         changed()
     }
 
-    private static func read() -> Memory {
-        guard let data = try? Data(contentsOf: file) else { return Memory() }
+    private static func read(_ profile: UUID) -> Memory {
+        let url = file(profile)
+        guard let data = try? Data(contentsOf: url) else { return Memory() }
         guard let decoded = decode(data) else {
-            Store.quarantine(file)
+            Store.quarantine(url)
             return Memory()
         }
-        if decoded.separated { save() }
+        if decoded.separated { put(decoded.memory, at: profile) }
         return decoded.memory
     }
 
@@ -668,28 +761,38 @@ enum Scopes {
 
     /// The tests: a scopes.json read as the app reads it, its sites then
     /// the fixture's (withSitesForTesting). Nil when the file can't be read.
-    static func readForTesting(_ data: Data) -> Bool? {
+    static func readForTesting(_ data: Data, profile: UUID = Space.firstID) -> Bool? {
         precondition(Store.testing && Store.unitTests && fixtureSettings != nil)
         guard let decoded = decode(data) else { return nil }
-        memory = decoded.memory
+        if profile == Space.firstID { shared = decoded.memory } else { others[profile] = decoded.memory }
         changed()
         return decoded.separated
     }
 
     private static var saving = false
 
+    private static var pending: [UUID: Memory] = [:]
+
     /// A moment after, off the main thread, once for a burst.
-    private static func save() {
+    private static func save(_ profile: UUID) {
+        put(memory(for: profile), at: profile)
+    }
+
+    private static func put(_ memory: Memory, at profile: UUID) {
         guard fixtureSettings == nil else { return }
+        pending[profile] = memory
         guard !saving else { return }
         saving = true
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
             saving = false
-            let copy = memory
+            let writing = pending
+            pending = [:]
             DispatchQueue.global(qos: .utility).async {
-                guard let data = try? JSONEncoder().encode(copy) else { return }
-                try? FileManager.default.createDirectory(at: Store.folder, withIntermediateDirectories: true)
-                try? data.write(to: file, options: .atomic)
+                for (profile, copy) in writing {
+                    guard let data = try? JSONEncoder().encode(copy) else { continue }
+                    try? FileManager.default.createDirectory(at: Store.folder, withIntermediateDirectories: true)
+                    try? data.write(to: file(profile), options: .atomic)
+                }
             }
         }
     }
@@ -762,7 +865,7 @@ extension Browser {
     /// words.
     func enterScope(spacing old: String, to new: String, caret: Int) -> Bool {
         guard query.scope == nil, query.place == nil, !query.actionsPage, query.edit == nil, !query.answering,
-              emojiWords == nil, let (scope, words) = Scopes.spaced(from: old, to: new, caret: caret) else { return false }
+              emojiWords == nil, let (scope, words) = Scopes.spaced(from: old, to: new, caret: caret, profile: space.profileID) else { return false }
         enter(scope, giving: (new as NSString).substring(to: caret), words: words)
         return true
     }
@@ -822,7 +925,7 @@ extension Browser {
         if !text.isEmpty, let url = scope.url(for: text) {
             list.append(Suggestion(key: text, title: scope.name, url: url, kind: .search))
         }
-        for words in Scopes.recent(scope, matching: text, limit: text.isEmpty ? 4 : 3) {
+        for words in Scopes.recent(scope, matching: text, limit: text.isEmpty ? 4 : 3, profile: space.profileID) {
             guard let url = scope.url(for: words) else { continue }
             list.append(Suggestion(key: words, title: "", url: url, kind: .asked))
         }
@@ -846,13 +949,13 @@ extension Browser {
         }
         if let chosen = query.pointed ?? picked, offers.indices.contains(chosen) {
             let offer = offers[chosen]
-            if offer.kind == .search || offer.kind == .asked, !privateBrowsing { Scopes.asked(offer.key, of: scope) }
+            if offer.kind == .search || offer.kind == .asked, !privateBrowsing { Scopes.asked(offer.key, of: scope, profile: space.profileID) }
             take(offer, way, copyingTab: copyingTabs)
             return true
         }
         let text = typed.trimmingCharacters(in: .whitespaces)
         guard let url = text.isEmpty ? scope.home : scope.url(for: text) else { return false }
-        if !text.isEmpty, !privateBrowsing { Scopes.asked(text, of: scope) }
+        if !text.isEmpty, !privateBrowsing { Scopes.asked(text, of: scope, profile: space.profileID) }
         send(url, way)
         return true
     }
