@@ -10532,9 +10532,11 @@ extension Browser: PageEvents {
         // Counted already while it loaded (noticeCommit): only its title now.
         if DiaryPage.counted[tab.id] == url { history(for: tab).retitle(url, title: tab.title) } else { history(for: tab).record(url, title: tab.title, space: visitSpace(tab)) }
         // What was asked of a site the field searches, and whether a site
-        // it doesn't yet says how it is searched.
-        Scopes.landed(on: url, profile: space.profileID)
-        Scopes.learn(from: tab, profile: space.profileID)
+        // it doesn't yet says how it is searched. A parked or background
+        // tab keeps writing in its own profile after a Space switch.
+        let profile = Spaces.ownSpace(of: tab.store) ?? Space.firstID
+        Scopes.landed(on: url, profile: profile)
+        Scopes.learn(from: tab, profile: profile)
         remember(tab, at: url)
     }
 

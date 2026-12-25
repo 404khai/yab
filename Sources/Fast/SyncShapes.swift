@@ -22,6 +22,7 @@ import SyncKit
 enum SyncShapes {
     static let space = SyncCollection.space, tab = SyncCollection.tab, folder = SyncCollection.folder, pair = SyncCollection.pair
     static let bookmark = SyncCollection.bookmark, setting = SyncCollection.setting, file = SyncCollection.file, icon = SyncCollection.icon
+    static let profileScopes = SyncCollection.profileScopes
     static let routine = SyncCollection.routine, memory = SyncCollection.memory, visit = SyncCollection.visit, answer = SyncCollection.answer
     static let root = SyncCollection.root, project = SyncCollection.project
 
@@ -400,16 +401,10 @@ enum SyncShapes {
         return UUID(uuidString: String(id)) != nil
     }
 
-    /// A small file this app keeps whole and syncs.
-    static func isFile(_ path: String) -> Bool {
-        files.contains(path) || isScopesFile(path)
-    }
-
     /// Each file that is there, as JSON. One too big for a record stays here.
     static func files(in folder: URL) -> Collection {
-        let present = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         var out: Collection = [:]
-        for path in files + present.filter({ isScopesFile($0) }) {
+        for path in files {
             guard let data = try? Data(contentsOf: folder.appendingPathComponent(path)), data.count < 48_000,
                   var json = try? JSONDecoder().decode(Value.self, from: data) else { continue }
             // The profile's `edited` is a set: a file written before it was
@@ -418,6 +413,19 @@ enum SyncShapes {
                 profile["edited"] = .array(edited.sorted { ($0.string ?? "") < ($1.string ?? "") })
                 json = .object(profile)
             }
+            out[path] = ["json": json]
+        }
+        return out
+    }
+
+    /// The per-profile scopes files that are there, as JSON, in their own
+    /// collection so older Yabs never reconcile them away.
+    static func scopeFiles(in folder: URL) -> Collection {
+        let names = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).filter(isScopesFile)
+        var out: Collection = [:]
+        for path in names {
+            guard let data = try? Data(contentsOf: folder.appendingPathComponent(path)), data.count < 48_000,
+                  let json = try? JSONDecoder().decode(Value.self, from: data) else { continue }
             out[path] = ["json": json]
         }
         return out

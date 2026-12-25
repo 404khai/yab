@@ -203,7 +203,10 @@ enum Scopes {
         if let made = allCaches[profile] { return made }
         let keywords = settings.dictionary(forKey: keywordsKey) as? [String: String] ?? [:]
         let templates = settings.dictionary(forKey: templatesKey) as? [String: String] ?? [:]
-        let made = (preset + custom + learnedSites(for: profile)).map { scope -> Scope in
+        let base = preset + custom
+        let taken = Set(base.map(\.id)), takenHosts = Set(base.map(\.host))
+        let learned = learnedSites(for: profile).filter { !taken.contains($0.id) && !takenHosts.contains($0.host) }
+        let made = (base + learned).map { scope -> Scope in
             var scope = scope
             if let keyword = keywords[scope.id] { scope.aliases = keyword.isEmpty ? [] : [keyword] }
             if let template = templates[scope.id], Engine.accepts(template) { scope.template = template }
@@ -307,7 +310,18 @@ enum Scopes {
     static func add(name: String, template: String, keyword: String) -> Scope? {
         guard let scope = draft(name: name, template: template),
               aliasProblem(keyword, for: scope) == nil else { return nil }
-        shared.learned.removeAll { $0.id == scope.id }
+        // A search added by hand replaces a learned one for the same
+        // address or host, in the shared file and in every loaded profile.
+        shared.learned.removeAll { $0.id == scope.id || ($0.own != true && ($0.id == scope.host || $0.host == scope.host)) }
+        for profile in Array(others.keys) {
+            guard var memory = others[profile] else { continue }
+            let before = memory.learned.count
+            memory.learned.removeAll { $0.own != true && ($0.id == scope.id || $0.id == scope.host || $0.host == scope.host) }
+            if memory.learned.count != before {
+                others[profile] = memory
+                save(profile)
+            }
+        }
         shared.learned.append(scope)
         save(Space.firstID)
         changed()
@@ -496,6 +510,7 @@ enum Scopes {
                 save(key)
             }
             save(Space.firstID)
+            clearAskedInOtherFiles(scope.id)
         } else {
             mutate(profile) { memory in
                 memory.learned.removeAll { $0.id == scope.id }
@@ -693,10 +708,28 @@ enum Scopes {
     }
 
     /// The files again, as sync wrote them from another Mac (SyncCenter).
+    /// Queued local copies go: they predate what sync wrote and would undo it.
     static func reload() {
+        pending = [:]
         shared = read(Space.firstID)
         for profile in Array(others.keys) { others[profile] = read(profile) }
         changed()
+    }
+
+    /// Forget a removed search's words in profiles not read in yet, so
+    /// they do not come back on the next start.
+    private static func clearAskedInOtherFiles(_ id: String) {
+        guard fixtureSettings == nil else { return }
+        let folder = Store.folder
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        for name in names where SyncShapes.isScopesFile(name) {
+            guard let profile = UUID(uuidString: String(name.dropFirst("scopes-".count).dropLast(".json".count))),
+                  others[profile] == nil,
+                  let data = try? Data(contentsOf: folder.appendingPathComponent(name)),
+                  var memory = decode(data)?.memory, memory.asked[id] != nil else { continue }
+            memory.asked[id] = nil
+            put(memory, at: profile)
+        }
     }
 
     private static func read(_ profile: UUID) -> Memory {

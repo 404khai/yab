@@ -904,7 +904,7 @@ final class SyncCenter: ObservableObject {
         // Everything as it stands, told to the journal before the line
         // opens: the first hello then sends this Mac's side and brings the
         // account's, and the two are put together field by field.
-        for collection in [SyncShapes.space, SyncShapes.tab, SyncShapes.bookmark, SyncShapes.setting, SyncShapes.file, SyncShapes.icon, SyncShapes.routine, SyncShapes.memory, SyncShapes.visit, SyncShapes.answer, SyncChats.chat, SyncWallet.login, SyncAddons.ext, SyncAddons.plugin, SyncNow.now, SyncShapes.project] { due.insert(collection) }
+        for collection in [SyncShapes.space, SyncShapes.tab, SyncShapes.bookmark, SyncShapes.setting, SyncShapes.file, SyncShapes.profileScopes, SyncShapes.icon, SyncShapes.routine, SyncShapes.memory, SyncShapes.visit, SyncShapes.answer, SyncChats.chat, SyncWallet.login, SyncAddons.ext, SyncAddons.plugin, SyncNow.now, SyncShapes.project] { due.insert(collection) }
         flush(after: { [weak self] _ in self?.drawUnshown() })
         client.start()
     }
@@ -1073,7 +1073,7 @@ final class SyncCenter: ObservableObject {
     /// Everything read again and sent now, not on the half minute (bench).
     /// `done` once the journal has been told, on the main thread.
     func flushNow(then done: (@MainActor () -> Void)? = nil) {
-        for collection in [SyncShapes.file, SyncShapes.answer, SyncShapes.icon, SyncShapes.memory, SyncShapes.visit, SyncChats.chat, SyncShapes.tab, SyncWallet.login, SyncAddons.ext, SyncAddons.plugin, SyncNow.now] { due.insert(collection) }
+        for collection in [SyncShapes.file, SyncShapes.profileScopes, SyncShapes.answer, SyncShapes.icon, SyncShapes.memory, SyncShapes.visit, SyncChats.chat, SyncShapes.tab, SyncWallet.login, SyncAddons.ext, SyncAddons.plugin, SyncNow.now] { due.insert(collection) }
         flush(then: done)
     }
 
@@ -1229,6 +1229,9 @@ final class SyncCenter: ObservableObject {
         }
         if collections.contains(SyncShapes.file) {
             try journal.reconcile(SyncShapes.file, SyncShapes.files(in: Store.folder))
+        }
+        if collections.contains(SyncShapes.profileScopes) {
+            try journal.reconcile(SyncShapes.profileScopes, SyncShapes.scopeFiles(in: Store.folder))
         }
         if collections.contains(SyncShapes.icon) {
             try journal.reconcile(SyncShapes.icon, SyncShapes.icons(in: Store.folder))
@@ -2005,7 +2008,8 @@ final class SyncCenter: ObservableObject {
 
         // Files are written whole, and whatever holds one in memory reads it
         // again at once; the rest read their file each time they need it.
-        let files = (by[SyncShapes.file] ?? []).filter { SyncShapes.isFile($0.id) }
+        let files = (by[SyncShapes.file] ?? []).filter { SyncShapes.files.contains($0.id) }
+            + (by[SyncShapes.profileScopes] ?? []).filter { SyncShapes.isScopesFile($0.id) }
         defer { if !files.isEmpty { Self.reread(Set(files.map(\.id))) } }
         for record in files {
             if record.id == "know.json", !ContextPrivacy.shared.mayTakeSync("know.json", epoch: fetched.contextEpoch, stamp: record.latest, image: ContextSyncReplay.image(record)) { continue }

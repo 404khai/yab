@@ -13,7 +13,7 @@ public enum SyncCategory: String, CaseIterable, Sendable {
         case .tabs: return [SyncCollection.tab, SyncCollection.folder, SyncCollection.pair]
         case .bookmarks: return [SyncCollection.bookmark]
         case .settings: return [SyncCollection.setting]
-        case .files: return [SyncCollection.file, SyncCollection.icon, SyncCollection.answer]
+        case .files: return [SyncCollection.file, SyncCollection.icon, SyncCollection.answer, SyncCollection.profileScopes]
         // Explicit cross-device commands (send, task, approval) have their own
         // consent and are independent of copying chat history.
         case .chats: return [SyncCollection.chat, SyncCollection.chatItem, SyncCollection.project]

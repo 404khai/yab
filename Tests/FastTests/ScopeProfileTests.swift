@@ -60,6 +60,21 @@ struct ScopeProfileTests {
         }
     }
 
+    /// Adding a search at the address a profile learned replaces that
+    /// learned entry instead of showing the search twice.
+    @Test func addingASearchReplacesTheLearnedOneAtTheSameAddress() throws {
+        try isolated { _, a, b in
+            let host = "site-" + UUID().uuidString.lowercased().prefix(8) + ".invalid"
+            let template = "https://\(host)/?q=%s"
+            Scopes.addLearned(Scope(id: host, name: "Learned", template: template, learned: true), profile: b)
+            let added = try #require(Scopes.add(name: "Mine", template: template, keyword: ""))
+            #expect(Scopes.all(for: b).filter { $0.id == added.id }.count == 1)
+            #expect(Scopes.all(for: b).filter { $0.host == host }.count == 1)
+            #expect(Scopes.all(for: a).filter { $0.host == host }.count == 1)
+            #expect(!Scopes.all(for: b).contains { $0.learned && $0.id == host })
+        }
+    }
+
     /// A search added by hand is shared by every profile, while what was
     /// asked of it stays that profile's.
     @Test func aSiteAddedByHandIsInEveryProfile() throws {

@@ -7,6 +7,10 @@ import Foundation
 public enum SyncCollection {
     public static let space = "space", tab = "tab", folder = "folder", pair = "pair", bookmark = "bookmark", setting = "setting"
     public static let file = "file", icon = "icon", routine = "routine", memory = "memory", visit = "visit", answer = "answer"
+    /// Per-profile site search files (Scopes), separate from `file` so a
+    /// device on an older Yab, which knows nothing of them, never reconciles
+    /// them away.
+    public static let profileScopes = "profilescope"
     public static let chat = "chat", chatItem = "chatitem", send = "send", presence = "presence"
     /// A piece of a file an iPhone attached to its words for a Mac's chat (SyncSendFile).
     public static let sendPart = "sendpart"
@@ -37,6 +41,7 @@ public enum SyncCollection {
         Kind.register(Kind(bookmark, groups: [Kind.place]))
         Kind.register(Kind(setting))
         Kind.register(Kind(file))
+        Kind.register(Kind(profileScopes))
         Kind.register(Kind(icon))
         Kind.register(Kind(routine))
         Kind.register(Kind(memory))
