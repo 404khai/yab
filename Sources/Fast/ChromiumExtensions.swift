@@ -232,12 +232,14 @@ final class ChromiumExtensions: ObservableObject {
         id.utf8.count == 32 && id.utf8.allSatisfy { (97...112).contains($0) }
     }
 
-    /// Whether Chromium still needs the kept package of `id`: a pass is
-    /// bringing it in or updating it to a store install, or a question about
-    /// the folder it made is waiting.
+    /// Whether Chromium or an install review still needs the kept package of
+    /// `id`: a review has staged it, a pass is bringing it in or updating it
+    /// to a store install, or a question about the folder it made is waiting.
     static func packageInUse(_ id: String) -> Bool {
-        profiles.values.contains { profile in
-            profile.converging || profile.movingToStore
+        if #available(macOS 15.4, *),
+           FileManager.default.fileExists(atPath: Extensions.folder.appendingPathComponent(".staging-\(id)").path) { return true }
+        return profiles.values.contains { profile in
+            profile.busy || profile.converging || profile.movingToStore
                 || profile.asking.contains(id) || profile.questions.contains { $0.id == id }
         }
     }

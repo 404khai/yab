@@ -85,6 +85,29 @@ struct ChromiumExtensionPackagesTests {
         #expect(!files.fileExists(atPath: root.appendingPathComponent(kept).path))
     }
 
+    @Test @MainActor @available(macOS 15.4, *)
+    func aReviewHoldsThePackageUntilItLetsGo() async throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent("native-package-review-" + UUID().uuidString)
+        defer { try? files.removeItem(at: root) }
+        let letters = Array("abcdefghijklmnop")
+        let id = String((0..<32).map { _ in letters.randomElement()! })
+        let folder = root.appendingPathComponent(id)
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        let staging = Extensions.folder.appendingPathComponent(".staging-\(id)")
+        try files.createDirectory(at: staging, withIntermediateDirectories: true)
+        defer { try? files.removeItem(at: staging) }
+
+        Extensions.reclaimChromiumPackages(id, signIn: UUID(), root: root)
+        #expect(files.fileExists(atPath: folder.path))
+
+        try files.removeItem(at: staging)
+        for _ in 0..<50 where files.fileExists(atPath: folder.path) {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(!files.fileExists(atPath: folder.path))
+    }
+
     @Test func theStoreIsAskedAsThePinnedEngine() throws {
         let fetch = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("scripts/cef/fetch.sh")
