@@ -238,8 +238,8 @@ struct PlacePicksTests {
         let items = browser.placeItems
         #expect(items.map(\.title).contains("mine.pdf"))
         #expect(!items.map(\.title).contains("theirs.pdf"))
-        #expect(items.contains { $0.source?.contains("Mine") == true })
-        #expect(!items.contains { $0.source?.contains("Theirs") == true })
+        #expect(items.contains { $0.source.contains("Mine") })
+        #expect(!items.contains { $0.source.contains("Theirs") })
     }
 
     @Test func legacyDownloadRowBelongsToTheSharedProfile() throws {

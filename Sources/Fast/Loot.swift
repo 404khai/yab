@@ -86,35 +86,39 @@ final class Loot: ObservableObject {
     /// entry with it. Nil when it couldn't be moved.
     @discardableResult
     func rename(_ keep: Keep, to name: String, animate: Bool = false) -> Keep? {
-        guard kept.contains(keep), name != keep.name, Self.validName(name) else { return nil }
-        let folder = keep.url.deletingLastPathComponent()
+        guard let at = kept.firstIndex(where: { $0.path == keep.path }) else { return nil }
+        let current = kept[at]
+        guard name != current.name, Self.validName(name) else { return nil }
+        let folder = current.url.deletingLastPathComponent()
         let to = Browser.free(name, in: folder)
-        guard (try? FileManager.default.moveItem(at: keep.url, to: to)) != nil else { return nil }
-        var moved = keep
+        guard (try? FileManager.default.moveItem(at: current.url, to: to)) != nil else { return nil }
+        var moved = current
         moved.name = to.lastPathComponent
         moved.path = to.path
-        moved.was = keep.was ?? keep.name
+        moved.was = current.was ?? current.name
         moved.renamed = Date()
         moved.revealing = animate ? moved.renamed : nil
-        if let at = kept.firstIndex(where: { $0.path == keep.path }) { kept[at] = moved }
-        ExtensionDownloads.moved(from: keep.path, to: moved.path)
+        kept[at] = moved
+        ExtensionDownloads.moved(from: current.path, to: moved.path)
         save()
         return moved
     }
 
     /// Tidy Downloads' name taken back: the site's name again.
     func undoRename(_ keep: Keep) {
-        guard kept.contains(keep), let was = keep.was, Self.validName(was) else { return }
-        let to = Browser.free(was, in: keep.url.deletingLastPathComponent())
-        guard (try? FileManager.default.moveItem(at: keep.url, to: to)) != nil else { return }
-        var back = keep
+        guard let at = kept.firstIndex(where: { $0.path == keep.path }) else { return }
+        let current = kept[at]
+        guard let was = current.was, Self.validName(was) else { return }
+        let to = Browser.free(was, in: current.url.deletingLastPathComponent())
+        guard (try? FileManager.default.moveItem(at: current.url, to: to)) != nil else { return }
+        var back = current
         back.name = to.lastPathComponent
         back.path = to.path
         back.was = nil
         back.renamed = nil
         back.revealing = nil
-        if let at = kept.firstIndex(where: { $0.path == keep.path }) { kept[at] = back }
-        ExtensionDownloads.moved(from: keep.path, to: back.path)
+        kept[at] = back
+        ExtensionDownloads.moved(from: current.path, to: back.path)
         save()
     }
 
