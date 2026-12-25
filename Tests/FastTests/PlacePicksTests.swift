@@ -190,8 +190,9 @@ struct PlacePicksTests {
         let now = Date()
         loot.add(Keep(name: "a.pdf", from: "a.example", path: folder.appendingPathComponent("a.pdf").path,
                       date: now, pageTitle: "Page A"), for: a)
-        loot.add(Keep(name: "b.pdf", from: "b.example", path: folder.appendingPathComponent("b.pdf").path,
-                      date: now.addingTimeInterval(1), pageTitle: "Page B"), for: b)
+        let stored = loot.add(Keep(name: "b.pdf", from: "b.example", path: folder.appendingPathComponent("b.pdf").path,
+                                   date: now.addingTimeInterval(1), pageTitle: "Page B"), for: b)
+        #expect(stored.profile == b)
         #expect(loot.kept(for: a).map(\.name) == ["a.pdf"])
         #expect(loot.kept(for: b).map(\.name) == ["b.pdf"])
         let gone = loot.forget(loot.kept(for: b))

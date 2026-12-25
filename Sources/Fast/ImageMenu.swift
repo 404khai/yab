@@ -220,10 +220,11 @@ extension Browser {
         case .download:
             if let page = tab.builtPage as? ChromiumPage { page.startDownload(url); return }
             guard let web = tab.webKitOnly("WebKit image context", build: false) else { return }
+            let profile = Spaces.ownSpace(of: tab.store) ?? space.profileID
             if ["data", "blob"].contains(url.scheme?.lowercased() ?? "") {
                 let frame = tab.pointedImage?.url == url ? tab.pointedImageFrame : nil
                 let download = ImageDownload(url: url, page: web, frame: frame)
-                keep(download)
+                keep(download, profile: profile)
                 pictureDownloads.insert(download.downloadID)
                 download.start()
                 return
@@ -232,7 +233,7 @@ extension Browser {
             let request = DownloadRequest.resource(url, from: source ?? tab.address,
                                                policy: tab.pointedImage?.url == url ? tab.pointedImagePolicy : "")
             web.startDownload(using: request) { [weak self] download in
-                self?.keep(download)
+                self?.keep(download, profile: profile)
                 self?.pictureDownloads.insert(download.downloadID)
             }
         case .address:

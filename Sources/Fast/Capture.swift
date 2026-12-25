@@ -1076,6 +1076,7 @@ final class Capture {
         }
         let unkept = unkept
         let page = unkept ? nil : shot.url
+        let profile = browser.space.profileID
         DispatchQueue.global(qos: .userInitiated).async {
             let image = ready ?? CaptureArt.compose(shot, style, colors: colors, wallpaper: wallpaper)
             let data = image.flatMap { CaptureArt.png($0, scale: shot.scale, from: page, title: unkept ? "" : shot.title) }
@@ -1089,7 +1090,7 @@ final class Capture {
                 guard !unkept else { return }
                 loot.add(Keep(name: file.lastPathComponent, from: page?.host() ?? "", path: file.path, date: Date(),
                               page: page, pageTitle: shot.title.isEmpty ? nil : shot.title),
-                         for: browser.space.profileID)
+                         for: profile)
             }
         }
     }

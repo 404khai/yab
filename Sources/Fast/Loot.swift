@@ -67,7 +67,8 @@ final class Loot: ObservableObject {
         kept.filter { $0.belongs(to: profile) }
     }
 
-    func add(_ keep: Keep, for profile: UUID = Space.firstID) {
+    @discardableResult
+    func add(_ keep: Keep, for profile: UUID = Space.firstID) -> Keep {
         var keep = keep
         keep.profile = profile
         // Start as soon as the completed file is known, before its badge rises.
@@ -80,6 +81,7 @@ final class Loot: ObservableObject {
             for index in mine.dropFirst(50).reversed() { kept.remove(at: index) }
         }
         save()
+        return keep
     }
 
     /// The file renamed on disk to `name` (a free one, beside it), its

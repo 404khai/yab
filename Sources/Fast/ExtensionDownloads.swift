@@ -38,6 +38,8 @@ enum ExtensionDownloads {
         var total: Int64 = 0
         var exists = true
         var byExtension: String?
+        /// The profile the download started in.
+        var profile: UUID = Space.firstID
         /// The WKDownload carrying it now; nil once it ended or while paused.
         weak var download: WKDownload?
         /// The one that carried it last, kept once it ended: a page saved in
@@ -158,6 +160,12 @@ enum ExtensionDownloads {
         emit("onCreated", item.json)
     }
 
+    /// The profile a download belongs to, set as soon as the browser keeps it.
+    static func setProfile(_ profile: UUID, for download: WKDownload) {
+        guard let id = ids[ObjectIdentifier(download)] else { return }
+        items[id]?.profile = profile
+    }
+
     /// A download going on as a new one (a resume, a try again): it keeps
     /// the old one's id.
     static func carried(_ download: WKDownload, from old: ObjectIdentifier) {
@@ -238,11 +246,13 @@ enum ExtensionDownloads {
             item.endTime = keep.date
             item.received = (try? FileManager.default.attributesOfItem(atPath: keep.path)[.size] as? Int64) ?? 0
             item.total = item.received
+            item.profile = profile
             items[id] = item
         }
         var rows = items.values.filter { item in
+            guard item.profile == profile else { return false }
             // A finished file taken off the list in Downloads is gone from here too.
-            item.state != "complete" || mine.contains { $0.path == item.filename } || ids.values.contains(item.id)
+            return item.state != "complete" || mine.contains { $0.path == item.filename } || ids.values.contains(item.id)
         }.map(live)
         for (key, wanted) in query {
             switch key {

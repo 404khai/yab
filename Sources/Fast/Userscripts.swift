@@ -794,7 +794,10 @@ final class Userscripts: ObservableObject {
             }
             if let chromium = tab.builtPage as? ChromiumPage { chromium.startDownload(url) }
             else if let web = tab.webKitOnly("WebKit userscript runtime", build: false) {
-                web.startDownload(using: URLRequest(url: url)) { [weak browser] download in browser?.keep(download) }
+                let profile = Spaces.ownSpace(of: tab.store) ?? browser?.space.profileID ?? Space.firstID
+                web.startDownload(using: URLRequest(url: url)) { [weak browser] download in
+                    browser?.keep(download, profile: profile)
+                }
             }
             return true
         case "error":

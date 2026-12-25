@@ -446,6 +446,7 @@ extension Browser {
         guard tab.builtPage != nil else { return }
         let route = VideoSave.route(media)
         let destination = downloadFolder(for: tab)
+        let profile = Spaces.ownSpace(of: tab.store) ?? space.profileID
         DebugLog.note("media.save", ["route": String(describing: route).prefix(200).description])
         switch route {
         case .download(let url):
@@ -453,7 +454,7 @@ extension Browser {
             guard let web = tab.webKitOnly("WebKit video-save cookie context", build: false) else { return }
             web.startDownload(using: DownloadRequest.resource(url, from: tab.address)) { [weak self] download in
                 self?.downloadFolders[ObjectIdentifier(download)] = destination
-                self?.keep(download)
+                self?.keep(download, profile: profile)
             }
         case .none:
             announce(VideoSave.cannot.words, mark: "exclamationmark.triangle")

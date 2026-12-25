@@ -9320,8 +9320,11 @@ extension Browser {
 
     /// Every download this window has going, heard from until it ends, and
     /// counted, so a tab still sending one to disk is never put to sleep.
-    func keep(_ download: any PageDownload) {
+    func keep(_ download: any PageDownload, profile: UUID? = nil) {
         guard !downloading.contains(where: { $0 === download }) else { return }
+        let key = ObjectIdentifier(download)
+        let writing = downloadProfiles[key] ?? profile ?? space.profileID
+        downloadProfiles[key] = writing
         captureDownloadFolder(download)
         if let page = download.pageURL, ["http", "https"].contains(page.scheme ?? "") {
             downloadPages[ObjectIdentifier(download)] = (page, download.pageTitle ?? "")
@@ -9332,6 +9335,7 @@ extension Browser {
         downloading.append(download)
         hoard.expect(download)
         download.webKitCreated()
+        ExtensionDownloads.setProfile(writing, for: download)
     }
 
     /// Closes a Peek tab when its page calls `window.close()` (for example at
@@ -9889,12 +9893,12 @@ extension Browser: PageDownloadEvents {
             pageTitle: page.flatMap { $0.title.isEmpty ? nil : $0.title },
             source: source
         )
-        loot.add(keep, for: profile)
+        let stored = loot.add(keep, for: profile)
         // Named by what it is, if it came in under a name nobody would give
         // it: only a file of yours that went straight to the Downloads
         // folder, not one you named in the panel or an agent's.
         if mayTidy {
-            DownloadNames.tidy(keep, page: keep.pageTitle, browser: self)
+            DownloadNames.tidy(stored, page: stored.pageTitle, browser: self)
         }
     }
 

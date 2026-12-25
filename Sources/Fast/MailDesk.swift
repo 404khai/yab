@@ -3510,6 +3510,7 @@ final class MailDesk: ObservableObject {
     func saveFile() {
         guard let chip, let chosen = chosenFile, let browser else { return }
         let (message, file) = chosen
+        let profile = browser.space.profileID
         Task { @MainActor in
             guard let url = await fetch(chip, message, file), let store = MailCenter.shared.engines[message.account]?.store else { return }
             let fm = FileManager.default
@@ -3531,7 +3532,7 @@ final class MailDesk: ObservableObject {
             // what says where it went.
             browser.loot.add(Keep(name: target.lastPathComponent, from: message.address.split(separator: "@").last.map(String.init) ?? "",
                                   path: target.path, date: Date(), page: nil, pageTitle: open?.subject),
-                             for: browser.space.profileID)
+                             for: profile)
             let hoard = browser.hoard
             hoard.lifting()
             guard !MailDesk.still, let sky = hoard.sky, let from = MailFileHandleView.live[chip]?.view, from.window != nil else {
