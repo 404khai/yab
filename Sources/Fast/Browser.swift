@@ -9335,7 +9335,7 @@ extension Browser {
         downloading.append(download)
         hoard.expect(download)
         download.webKitCreated()
-        ExtensionDownloads.setProfile(writing, for: download)
+        if let webKit = download.webKitDownload { ExtensionDownloads.setProfile(writing, for: webKit) }
     }
 
     /// Closes a Peek tab when its page calls `window.close()` (for example at
